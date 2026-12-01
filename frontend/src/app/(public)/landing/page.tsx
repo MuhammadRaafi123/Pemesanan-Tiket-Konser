@@ -186,27 +186,11 @@ export default function LandingPage() {
         </div>
       </section>
 
-      <section aria-label="Cari event konser" className="border-y border-white/[.08] bg-[#100d20] px-5 pb-8 pt-12 sm:px-10 sm:pb-10 sm:pt-16">
-        <div className="mx-auto max-w-7xl rounded-2xl border border-white/10 bg-[#171329] p-3 shadow-[0_18px_55px_-38px_rgba(167,139,250,.65)] sm:p-4">
-          <div className="grid gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(180px,.8fr)_minmax(180px,.8fr)_auto]">
-            <label className="flex min-h-14 items-center gap-3 rounded-xl border border-white/10 bg-[#0f0c1d] px-4 transition focus-within:border-violet-300/60 focus-within:ring-2 focus-within:ring-violet-300/10">
-              <Search className="h-5 w-5 shrink-0 text-violet-300" />
-              <span className="min-w-0 flex-1"><span className="block text-[9px] font-bold uppercase tracking-[.16em] text-white/45">Cari konser</span><input type="search" value={eventSearch} onChange={(e) => setEventSearch(e.target.value)} placeholder="Nama event atau artis" className="mt-0.5 w-full bg-transparent text-sm font-semibold text-white outline-none placeholder:font-normal placeholder:text-white/35" /></span>
-            </label>
-            <label className="relative flex min-h-14 items-center gap-3 rounded-xl border border-white/10 bg-[#0f0c1d] px-4 transition focus-within:border-violet-300/60">
-              <Music2 className="h-5 w-5 shrink-0 text-violet-300" /><span className="min-w-0 flex-1"><span className="block text-[9px] font-bold uppercase tracking-[.16em] text-white/45">Kategori genre</span><select value={selectedGenre} onChange={(e) => setSelectedGenre(e.target.value)} className="mt-0.5 w-full appearance-none bg-transparent pr-5 text-sm font-semibold text-white outline-none"><option value="all" className="bg-[#171329]">Semua genre</option>{GENRES.map((genre) => <option key={genre.value} value={genre.value} className="bg-[#171329]">{genre.label}</option>)}</select></span><ChevronDown className="pointer-events-none absolute right-3 h-4 w-4 text-white/40" />
-            </label>
-            <label className="relative flex min-h-14 items-center gap-3 rounded-xl border border-white/10 bg-[#0f0c1d] px-4 transition focus-within:border-violet-300/60">
-              <MapPin className="h-5 w-5 shrink-0 text-violet-300" /><span className="min-w-0 flex-1"><span className="block text-[9px] font-bold uppercase tracking-[.16em] text-white/45">Kota</span><select value={selectedCity} onChange={(e) => setSelectedCity(e.target.value)} className="mt-0.5 w-full appearance-none bg-transparent pr-5 text-sm font-semibold text-white outline-none"><option value="all" className="bg-[#171329]">Semua kota</option>{cityOptions.map((item) => <option key={item} value={item} className="bg-[#171329]">{item}</option>)}</select></span><ChevronDown className="pointer-events-none absolute right-3 h-4 w-4 text-white/40" />
-            </label>
-            <button type="button" onClick={() => document.getElementById("concert-events")?.scrollIntoView({ behavior: "smooth", block: "start" })} className="inline-flex min-h-14 items-center justify-center gap-2 rounded-xl bg-violet-300 px-6 text-sm font-extrabold text-[#171329] transition hover:bg-violet-200 lg:min-w-32"><Search className="h-4 w-4" />Cari event</button>
-          </div>
-        </div>
-      </section>
-
       <section aria-label="Jelajahi berdasarkan genre" className="bg-[#f2effb] px-5 py-14 text-[#171329] sm:px-10 sm:py-16">
         <div className="mx-auto max-w-7xl">
-          <div className="mb-6"><p className="text-xs font-bold uppercase tracking-[.24em] text-violet-700">Pilih suasana</p><h2 className="mt-2 text-3xl font-black sm:text-4xl">Jelajahi berdasarkan genre</h2><p className="mt-2 text-sm text-[#656078]">Temukan konser yang cocok dengan musik favoritmu.</p></div>
+          <div className="mb-6 flex flex-wrap items-end justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-[.24em] text-violet-700">Pilih suasana</p><h2 className="mt-2 text-3xl font-black sm:text-4xl">Jelajahi berdasarkan genre</h2><p className="mt-2 text-sm text-[#656078]">Temukan konser yang cocok dengan musik favoritmu.</p></div>
+          {GENRES.length > 5 ? <button type="button" onClick={() => setShowAllGenres((showAll) => !showAll)} aria-expanded={showAllGenres} className="inline-flex items-center gap-2 py-2 text-sm font-semibold text-violet-800 transition-colors hover:text-violet-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-2">{showAllGenres ? "Tampilkan lebih sedikit" : "Lihat semua genre"}<ChevronDown className={`h-4 w-4 transition-transform ${showAllGenres ? "rotate-180" : ""}`} /></button> : null}
+          </div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             {GENRES.slice(0, showAllGenres ? GENRES.length : 5).map((genre, index) => {
               const art = events.find((item) => matchesGenre(item, genre.value)) || events[index];
@@ -219,17 +203,6 @@ export default function LandingPage() {
               </button>;
             })}
           </div>
-          {GENRES.length > 5 ? <div className="mt-6 flex justify-center">
-            <button
-              type="button"
-              onClick={() => setShowAllGenres((showAll) => !showAll)}
-              aria-expanded={showAllGenres}
-              className="inline-flex items-center gap-2 rounded-full border border-violet-300 bg-white px-5 py-2.5 text-sm font-bold text-violet-800 shadow-sm transition hover:border-violet-400 hover:bg-violet-50"
-            >
-              {showAllGenres ? "Tampilkan lebih sedikit" : "Lihat semua genre"}
-              <ChevronDown className={`h-4 w-4 transition-transform ${showAllGenres ? "rotate-180" : ""}`} />
-            </button>
-          </div> : null}
         </div>
       </section>
 

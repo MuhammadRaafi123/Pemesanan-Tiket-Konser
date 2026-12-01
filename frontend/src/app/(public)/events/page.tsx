@@ -66,8 +66,34 @@ export default function EventsPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    const syncQueryFromUrl = () => {
+      setQuery(new URLSearchParams(window.location.search).get("q") ?? "");
+      const genreFromUrl = new URLSearchParams(window.location.search).get("genre") ?? "all";
+      setSelectedGenre(GENRES.some((genre) => genre.id === genreFromUrl) ? genreFromUrl : "all");
+    };
+    const handleCatalogSearch = (event: globalThis.Event) => {
+      setQuery((event as CustomEvent<string>).detail ?? "");
+      setSelectedGenre("all");
+    };
+    const handleCatalogGenre = (event: globalThis.Event) => {
+      setQuery("");
+      const genreId = (event as CustomEvent<string>).detail ?? "all";
+      setSelectedGenre(GENRES.some((genre) => genre.id === genreId) ? genreId : "all");
+    };
+    syncQueryFromUrl();
+    window.addEventListener("popstate", syncQueryFromUrl);
+    window.addEventListener("tixora:catalog-search", handleCatalogSearch);
+    window.addEventListener("tixora:catalog-genre", handleCatalogGenre);
+    return () => {
+      window.removeEventListener("popstate", syncQueryFromUrl);
+      window.removeEventListener("tixora:catalog-search", handleCatalogSearch);
+      window.removeEventListener("tixora:catalog-genre", handleCatalogGenre);
+    };
+  }, []);
+
+  useEffect(() => {
     if (hydrated && user && !isCustomerCatalog) {
-      router.replace("/home/events");
+      router.replace(`/home/events${window.location.search}`);
     }
   }, [hydrated, isCustomerCatalog, router, user]);
 
@@ -94,10 +120,24 @@ export default function EventsPage() {
       if (normalizedQuery) {
         const match = [
           event.title,
+          event.description,
+          event.organizer ?? "",
           event.artists?.name,
+          event.artists?.genre ?? "",
+          ...(event.artist_names ?? []),
+          ...(event.artists_list?.map((artist) => artist.name) ?? []),
+          ...(event.artists_list?.map((artist) => artist.genre ?? "") ?? []),
           event.location,
+          event.location_detail?.city ?? "",
+          event.location_detail?.province ?? "",
+          event.location_detail?.name ?? "",
+          event.location_detail?.short_name ?? "",
+          event.location_detail?.address ?? "",
           event.venue ?? "",
           event.genre ?? "",
+          ...(event.highlights ?? []),
+          ...(event.setlist?.map((entry) => entry.song?.title ?? "") ?? []),
+          ...(event.ticket_categories?.map((category) => category.category_name) ?? []),
         ]
           .join(" ")
           .toLowerCase();

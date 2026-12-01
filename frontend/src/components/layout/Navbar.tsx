@@ -7,6 +7,7 @@ import {
   ArrowRight,
   CalendarDays,
   Compass,
+  Disc3,
   Home,
   LogIn,
   MapPin,
@@ -26,6 +27,24 @@ import { fetchEvents } from "@/features/events/api";
 import type { Event } from "@/features/events/types";
 import { fetchPopularArtists } from "@/features/artists/api";
 import type { Artist } from "@/features/artists/types";
+import { fetchLocations, fetchSongs } from "@/features/locations/api";
+import type { EventLocation, Song } from "@/features/locations/types";
+
+const SEARCHABLE_GENRES = [
+  { id: "pop", label: "Pop", terms: ["pop"] },
+  { id: "rock", label: "Rock & Indie", terms: ["rock", "indie"] },
+  { id: "kpop", label: "K-Pop", terms: ["k-pop", "kpop", "korean"] },
+  { id: "hiphop", label: "Hip-Hop & Rap", terms: ["hip-hop", "hip hop", "hiphop", "rap"] },
+  { id: "rnb", label: "R&B & Soul", terms: ["r&b", "rnb", "soul"] },
+  { id: "edm", label: "EDM & Electronic", terms: ["edm", "electronic"] },
+  { id: "jazz", label: "Jazz & Blues", terms: ["jazz", "blues"] },
+  { id: "metal", label: "Metal & Punk", terms: ["metal", "punk"] },
+  { id: "folk", label: "Folk & Country", terms: ["folk", "country"] },
+  { id: "reggae", label: "Reggae", terms: ["reggae"] },
+  { id: "classical", label: "Klasik", terms: ["klasik", "classical", "orchestra"] },
+  { id: "dangdut", label: "Dangdut", terms: ["dangdut"] },
+  { id: "festival", label: "Festival", terms: ["festival"] },
+];
 
 export function Navbar() {
   const pathname = usePathname();
@@ -49,6 +68,8 @@ export function Navbar() {
   const [searchQuery, setSearchQuery] = useState("");
   const [recommendedEvents, setRecommendedEvents] = useState<Event[]>([]);
   const [recommendedArtists, setRecommendedArtists] = useState<Artist[]>([]);
+  const [recommendedLocations, setRecommendedLocations] = useState<EventLocation[]>([]);
+  const [recommendedSongs, setRecommendedSongs] = useState<Song[]>([]);
   const [loadingRecommendations, setLoadingRecommendations] = useState(false);
   const isLightChrome = isCatalog || isMemberPage || (isLanding && scrolled);
   const isLightSearch = isLightChrome || isLanding;
@@ -71,24 +92,28 @@ export function Navbar() {
   }, [searchOpen]);
 
   useEffect(() => {
-    if (!searchOpen || recommendedEvents.length || recommendedArtists.length) return;
+    if (!searchOpen || recommendedEvents.length || recommendedArtists.length || recommendedLocations.length || recommendedSongs.length) return;
     let active = true;
     setLoadingRecommendations(true);
-    Promise.all([fetchEvents({ limit: 100, sort: "asc" }), fetchPopularArtists(4)])
-      .then(([events, artists]) => {
+    Promise.allSettled([
+      fetchEvents({ limit: 100, sort: "asc" }),
+      fetchPopularArtists(100),
+      fetchLocations({ limit: 100 }),
+      fetchSongs({ limit: 100 }),
+    ])
+      .then(([eventsResult, artistsResult, locationsResult, songsResult]) => {
         if (!active) return;
-        const upcoming = events.filter(
-          (event) => event.status === "open" && new Date(event.event_date).getTime() >= Date.now(),
-        );
-        setRecommendedEvents(upcoming.slice(0, 4));
-        setRecommendedArtists(artists.slice(0, 4));
+        setRecommendedEvents(eventsResult.status === "fulfilled" ? eventsResult.value : []);
+        setRecommendedArtists(artistsResult.status === "fulfilled" ? artistsResult.value : []);
+        setRecommendedLocations(locationsResult.status === "fulfilled" ? locationsResult.value : []);
+        setRecommendedSongs(songsResult.status === "fulfilled" ? songsResult.value : []);
       })
       .catch(() => undefined)
       .finally(() => {
         if (active) setLoadingRecommendations(false);
       });
     return () => { active = false; };
-  }, [searchOpen, recommendedEvents.length, recommendedArtists.length]);
+  }, [searchOpen, recommendedEvents.length, recommendedArtists.length, recommendedLocations.length, recommendedSongs.length]);
 
   const navLinks = [
     { label: user ? "Untukmu" : "Beranda", href: user ? "/home" : "/", icon: user ? Compass : Home },
@@ -107,6 +132,27 @@ export function Navbar() {
     const query = searchQuery.trim();
     if (!query) return;
     setSearchOpen(false);
+    const normalizedQuery = query.toLocaleLowerCase("id");
+    const matchingGenre = SEARCHABLE_GENRES.find((genre) =>
+      [genre.id, genre.label.toLocaleLowerCase("id"), ...genre.terms].some((term) => term === normalizedQuery),
+    );
+    const matchingArtist = recommendedArtists.find((artist) => artist.name.trim().toLocaleLowerCase("id") === normalizedQuery);
+    const matchingSong = recommendedSongs.find((song) => song.title.trim().toLocaleLowerCase("id") === normalizedQuery);
+    if (matchingGenre) {
+      window.dispatchEvent(new CustomEvent("tixora:catalog-genre", { detail: matchingGenre.id }));
+      router.push(`${user ? "/home/events" : "/events"}?genre=${encodeURIComponent(matchingGenre.id)}`);
+      return;
+    }
+    if (matchingArtist) {
+      router.push(`${user ? "/home/artists" : "/artists"}/${matchingArtist.id}`);
+      return;
+    }
+    if (matchingSong) {
+      const eventId = matchingSong.performed_in[0]?.event_id;
+      router.push(eventId ? `${user ? "/home/events" : "/events"}/${eventId}` : `${user ? "/home/events" : "/events"}?q=${encodeURIComponent(matchingSong.title)}`);
+      return;
+    }
+    window.dispatchEvent(new CustomEvent("tixora:catalog-search", { detail: query }));
     router.push(`${user ? "/home/events" : "/events"}?q=${encodeURIComponent(query)}`);
   };
 
@@ -116,6 +162,57 @@ export function Navbar() {
   };
 
   const fillSearch = (value: string) => setSearchQuery(value);
+  const normalizedSearchQuery = searchQuery.trim().toLocaleLowerCase("id");
+  const visibleRecommendedEvents = recommendedEvents
+    .filter((event) => {
+      if (!normalizedSearchQuery && !(event.status === "open" && new Date(event.event_date).getTime() >= Date.now())) return false;
+      if (!normalizedSearchQuery) return true;
+      const searchable = [
+        event.title,
+        event.description,
+        event.organizer,
+        event.location,
+        event.location_detail?.city,
+        event.location_detail?.province,
+        event.location_detail?.name,
+        event.location_detail?.short_name,
+        event.location_detail?.address,
+        event.venue,
+        event.genre,
+        event.artists?.name,
+        ...(event.artist_names ?? []),
+        ...(event.artists_list?.map((artist) => artist.name) ?? []),
+        ...(event.highlights ?? []),
+        ...(event.setlist?.map((entry) => entry.song?.title) ?? []),
+        ...(event.ticket_categories?.map((category) => category.category_name) ?? []),
+      ].filter(Boolean).join(" ").toLocaleLowerCase("id");
+      return searchable.includes(normalizedSearchQuery);
+    })
+    .slice(0, normalizedSearchQuery ? 5 : 3);
+  const visibleRecommendedArtists = recommendedArtists
+    .filter((artist) => !normalizedSearchQuery || `${artist.name} ${artist.genre ?? ""} ${artist.description ?? ""} ${artist.country ?? ""}`.toLocaleLowerCase("id").includes(normalizedSearchQuery))
+    .slice(0, normalizedSearchQuery ? 5 : 3);
+  const visibleRecommendedGenres = normalizedSearchQuery
+    ? SEARCHABLE_GENRES.filter((genre) => [genre.label, ...genre.terms].some((term) => term.toLocaleLowerCase("id").includes(normalizedSearchQuery))).slice(0, 4)
+    : [];
+  const visibleRecommendedLocations = normalizedSearchQuery
+    ? recommendedLocations.filter((location) => `${location.name} ${location.short_name ?? ""} ${location.city} ${location.province} ${location.address ?? ""}`.toLocaleLowerCase("id").includes(normalizedSearchQuery)).slice(0, 5)
+    : [];
+  const visibleRecommendedSongs = normalizedSearchQuery
+    ? recommendedSongs.filter((song) => `${song.title} ${song.album ?? ""} ${song.genre ?? ""} ${song.artist?.name ?? ""} ${song.performed_in.map((performance) => `${performance.event_title} ${performance.location_name ?? ""}`).join(" ")}`.toLocaleLowerCase("id").includes(normalizedSearchQuery)).slice(0, 5)
+    : [];
+
+  const openCatalogSearch = (query: string) => {
+    setSearchOpen(false);
+    window.dispatchEvent(new CustomEvent("tixora:catalog-search", { detail: query }));
+    router.push(`${user ? "/home/events" : "/events"}?q=${encodeURIComponent(query)}`);
+  };
+
+  const openGenreRecommendation = (genreId: string) => {
+    setSearchOpen(false);
+    window.dispatchEvent(new CustomEvent("tixora:catalog-genre", { detail: genreId }));
+    router.push(`${user ? "/home/events" : "/events"}?genre=${encodeURIComponent(genreId)}`);
+  };
 
   return (
     <>
@@ -308,7 +405,7 @@ export function Navbar() {
                 autoFocus
                 value={searchQuery}
                 onChange={(event) => setSearchQuery(event.target.value)}
-                placeholder="Cari artis, kota, atau konser..."
+                placeholder="Cari konser, artis, lagu, venue, kota, atau genre..."
                 className={`min-w-0 flex-1 bg-transparent py-2.5 text-sm outline-none ${
                   isLightSearch
                     ? "text-[#101b4f] placeholder:text-[#77768c]"
@@ -328,16 +425,38 @@ export function Navbar() {
             </form>
 
             <div className="mt-5 border-t border-[#e8e5ef] pt-4">
-              <p className="mb-3 text-[10px] font-bold uppercase tracking-[0.16em] text-[#6264b5]">Rekomendasi pencarian</p>
-              {recommendedEvents.length || recommendedArtists.length ? (
+              <p className="mb-3 text-[10px] font-bold uppercase tracking-[0.16em] text-[#6264b5]">{normalizedSearchQuery ? `Saran untuk “${searchQuery.trim()}”` : "Rekomendasi pencarian"}</p>
+              {visibleRecommendedEvents.length || visibleRecommendedArtists.length || visibleRecommendedGenres.length || visibleRecommendedLocations.length || visibleRecommendedSongs.length ? (
                 <div className="grid max-h-56 gap-2 overflow-y-auto sm:grid-cols-2">
-                  {recommendedEvents.slice(0, 3).map((event) => (
+                  {visibleRecommendedGenres.map((genre) => (
+                    <button key={`genre-${genre.id}`} type="button" onClick={() => openGenreRecommendation(genre.id)} className="flex min-w-0 items-center gap-3 rounded-xl border border-[#e8e5ef] bg-[#fffdf2] p-3 text-left transition hover:border-[#c8b7db] hover:bg-[#eeebf4]">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#c8b7db] bg-[#eeebf4] text-[#6264b5]"><Music2 className="h-4 w-4" /></span>
+                      <span className="min-w-0"><span className="block truncate text-xs font-semibold text-[#071653]">Genre {genre.label}</span><span className="mt-0.5 block truncate text-[10px] text-[#77768c]">Lihat konser {genre.label}</span></span>
+                    </button>
+                  ))}
+                  {visibleRecommendedEvents.map((event) => (
                     <button key={`event-${event.id}`} type="button" onClick={() => openRecommendation(`${user ? "/home/events" : "/events"}/${event.id}`)} className="flex min-w-0 items-center gap-3 rounded-xl border border-[#e8e5ef] bg-[#fffdf2] p-3 text-left transition hover:border-[#c8b7db] hover:bg-[#eeebf4]">
                       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#c8b7db] bg-[#eeebf4] text-[#6264b5]"><CalendarDays className="h-4 w-4" /></span>
                       <span className="min-w-0"><span className="block truncate text-xs font-semibold text-[#071653]">{event.title}</span><span className="mt-0.5 flex items-center gap-1 truncate text-[10px] text-[#77768c]"><MapPin className="h-3 w-3 shrink-0" />{event.location || event.venue || "Konser mendatang"}</span></span>
                     </button>
                   ))}
-                  {recommendedArtists.slice(0, 3).map((artist) => (
+                  {visibleRecommendedLocations.map((location) => (
+                    <button key={`location-${location.id}`} type="button" onClick={() => openCatalogSearch(searchQuery.trim() || location.name)} className="flex min-w-0 items-center gap-3 rounded-xl border border-[#e8e5ef] bg-[#fffdf2] p-3 text-left transition hover:border-[#c8b7db] hover:bg-[#eeebf4]">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#c8b7db] bg-[#eeebf4] text-[#6264b5]"><MapPin className="h-4 w-4" /></span>
+                      <span className="min-w-0"><span className="block truncate text-xs font-semibold text-[#071653]">{location.name}</span><span className="mt-0.5 block truncate text-[10px] text-[#77768c]">{location.city}, {location.province}</span></span>
+                    </button>
+                  ))}
+                  {visibleRecommendedSongs.map((song) => (
+                    <button key={`song-${song.id}`} type="button" onClick={() => {
+                      const eventId = song.performed_in[0]?.event_id;
+                      if (eventId) openRecommendation(`${user ? "/home/events" : "/events"}/${eventId}`);
+                      else openCatalogSearch(song.title);
+                    }} className="flex min-w-0 items-center gap-3 rounded-xl border border-[#e8e5ef] bg-[#fffdf2] p-3 text-left transition hover:border-[#c8b7db] hover:bg-[#eeebf4]">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#c8b7db] bg-[#eeebf4] text-[#6264b5]"><Disc3 className="h-4 w-4" /></span>
+                      <span className="min-w-0"><span className="block truncate text-xs font-semibold text-[#071653]">{song.title}</span><span className="mt-0.5 block truncate text-[10px] text-[#77768c]">{song.artist?.name || song.album || "Lagu"}</span></span>
+                    </button>
+                  ))}
+                  {visibleRecommendedArtists.map((artist) => (
                     <button key={`artist-${artist.id}`} type="button" onClick={() => openRecommendation(`${user ? "/home/artists" : "/artists"}/${artist.id}`)} className="flex min-w-0 items-center gap-3 rounded-xl border border-[#e8e5ef] bg-[#fffdf2] p-3 text-left transition hover:border-[#c8b7db] hover:bg-[#eeebf4]">
                       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#c8b7db] bg-[#eeebf4] text-[#6264b5]"><Music2 className="h-4 w-4" /></span>
                       <span className="min-w-0"><span className="block truncate text-xs font-semibold text-[#071653]">{artist.name}</span><span className="mt-0.5 block truncate text-[10px] text-[#77768c]">{artist.genre || "Artis populer"}</span></span>
@@ -347,9 +466,9 @@ export function Navbar() {
               ) : (
                 <>
                   <p className="text-xs text-[#77768c]">
-                    {loadingRecommendations ? "Memuat rekomendasi konser dan artis..." : "Coba cari berdasarkan kota, genre, atau nama musisi."}
+                    {loadingRecommendations ? "Memuat rekomendasi dari katalog..." : normalizedSearchQuery ? `Belum ada rekomendasi untuk “${searchQuery.trim()}”. Tekan Cari untuk melihat hasil lengkap.` : "Cari konser, artis, lagu, venue, kota, atau genre."}
                   </p>
-                  {!loadingRecommendations ? <div className="mt-3 flex flex-wrap gap-2">
+                  {!loadingRecommendations && !normalizedSearchQuery ? <div className="mt-3 flex flex-wrap gap-2">
                     {["Jakarta", "Pop", "Festival", "Jazz"].map((term) => <button key={term} type="button" onClick={() => fillSearch(term)} className="rounded-full border border-[#e8e5ef] bg-white px-3 py-1.5 text-[10px] font-semibold text-[#6264b5] transition hover:border-[#c8b7db] hover:bg-[#eeebf4]">{term}</button>)}
                   </div> : null}
                 </>
@@ -357,7 +476,7 @@ export function Navbar() {
             </div>
 
             <p className={`mt-4 text-[11px] uppercase tracking-[0.18em] ${isLightSearch ? "text-[#77768c]" : "text-[#514532]"}`}>
-              Try: Coldplay · Jakarta · Jazz
+              Contoh: Coldplay · Jakarta · Jazz
             </p>
           </div>
         </div>

@@ -250,7 +250,7 @@ export default function HomePage() {
       <Navbar />
       <main className="pb-20 pt-16 sm:pt-16">
         <section className="relative isolate overflow-hidden bg-[#071331] text-white">
-          <Image src="/background-header.png" alt="" fill priority sizes="100vw" className="home-header-drift -z-20 object-cover object-[center_42%] opacity-85" />
+          <Image src="/backround.png" alt="" fill priority sizes="100vw" className="home-header-drift -z-20 object-cover object-[center_42%] opacity-85" />
           <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#071331]/90 via-[#17102d]/52 to-[#17102d]/10" />
           <div className="absolute inset-0 -z-10 bg-gradient-to-t from-[#071331]/45 via-transparent to-[#071331]/10" />
           <div className="absolute inset-0 -z-10 bg-[linear-gradient(to_right,rgba(255,255,255,.04)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,.04)_1px,transparent_1px)] bg-[size:3rem_3rem] [mask-image:linear-gradient(to_right,#000,transparent_88%)]" />

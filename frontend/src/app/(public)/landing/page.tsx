@@ -151,7 +151,7 @@ export default function LandingPage() {
     <Navbar />
     <main>
       <section className="relative flex min-h-[620px] items-end overflow-hidden bg-[#0b0917] px-5 pb-10 pt-28 sm:min-h-[690px] sm:px-10 sm:pb-14 lg:min-h-[740px]">
-        <div aria-hidden className="home-header-drift absolute inset-0 bg-[url('/background-header.png')] bg-cover bg-[center_38%]" />
+        <div aria-hidden className="home-header-drift absolute inset-0 bg-[url('/backround.png')] bg-cover bg-[center_38%]" />
         <div aria-hidden className="absolute inset-0 bg-[linear-gradient(90deg,rgba(8,7,24,.92)_0%,rgba(8,7,24,.66)_48%,rgba(8,7,24,.12)_100%),linear-gradient(0deg,#0b0917_0%,transparent_48%)]" />
         <div aria-hidden className="absolute inset-0 bg-[radial-gradient(ellipse_at_76%_42%,rgba(139,92,246,.28),transparent_36%)]" />
         <div aria-hidden className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-[#0b0917] to-transparent" />
@@ -228,7 +228,7 @@ export default function LandingPage() {
       <section className="bg-[#0b0917] px-5 py-16 sm:px-10 sm:py-24">
         <div className="mx-auto grid max-w-7xl items-center gap-10 lg:grid-cols-2 lg:gap-16">
           <div className="relative min-h-[360px] overflow-hidden rounded-[1.75rem] bg-[#211b35] sm:min-h-[480px]">
-            <Image src="/background-header.png" alt="Panggung konser Tixora" fill sizes="(max-width: 1024px) 100vw, 50vw" className="object-cover object-center transition duration-700 hover:scale-105" />
+            <Image src="/backround.png" alt="Panggung konser Tixora" fill sizes="(max-width: 1024px) 100vw, 50vw" className="object-cover object-center transition duration-700 hover:scale-105" />
             <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-[#100d20]/90 via-[#100d20]/20 to-[#100d20]/10" />
             <div className="absolute inset-x-5 bottom-5 sm:inset-x-8 sm:bottom-8">
               <p className="text-[10px] font-bold uppercase tracking-[.24em] text-violet-100">Music for every moment</p>

@@ -17,15 +17,19 @@ export default async function ForgotPasswordPage({
 
   return (
     <AuthShell
-      eyebrow={isResetFlow ? "Amankan akunmu" : "Pemulihan akun"}
-      title={isResetFlow ? "Buat password baru." : "Kembali ke akunmu."}
+      eyebrow={isResetFlow ? "Atur ulang password" : "Bantuan masuk"}
+      title={isResetFlow ? "Buat password baru" : "Lupa password?"}
       description={
         isResetFlow
-          ? "Selesaikan satu langkah terakhir dan kembali ke akunmu dengan keamanan yang lebih baik."
-          : "Tidak perlu khawatir. Kami akan mengirim tautan aman untuk membantumu membuat password baru."
+          ? "Buat password baru yang kuat agar kamu bisa kembali masuk dan melanjutkan rencana konsermu."
+          : "Masukkan email yang terhubung ke akunmu. Kami akan mengirim tautan untuk membuat password baru."
       }
-      heroImage="/reset-password.png"
-      heroImageAlt="Suasana konser Tixora"
+      invitationTitle={isResetFlow ? "Amankan kembali akun Tixora-mu." : "Akunmu selalu bisa kamu akses kembali."}
+      invitationDescription={
+        isResetFlow
+          ? "Pilih password baru yang mudah kamu ingat dan sulit ditebak. Setelah tersimpan, kamu bisa langsung masuk dan menemukan konser berikutnya."
+          : "Lupa password bisa terjadi. Minta tautan pemulihan melalui email, lalu atur password baru agar tiket dan rencana konsermu tetap mudah diakses."
+      }
     >
       {isResetFlow ? (
         <ResetPasswordForm token={resetToken} />

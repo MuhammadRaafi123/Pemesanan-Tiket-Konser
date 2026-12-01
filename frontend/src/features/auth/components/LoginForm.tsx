@@ -45,7 +45,7 @@ export default function LoginForm() {
       {serverError ? (
         <div
           role="alert"
-          className="flex items-start gap-3 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm leading-6 text-red-400"
+          className="flex items-start gap-3 rounded-xl border border-red-600/20 bg-red-50 px-4 py-3 text-sm leading-6 text-red-700"
         >
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{serverError}</span>
@@ -54,32 +54,32 @@ export default function LoginForm() {
 
       {/* Email field */}
       <div className="login-field login-field-1 space-y-2">
-        <label htmlFor="email" className="block text-sm font-semibold text-[#fffdf2]">
+        <label htmlFor="email" className="block text-sm font-semibold text-[#071653]">
           Email
         </label>
-        <div className={`flex items-center gap-3 rounded-2xl border bg-white/[0.05] px-4 py-3.5 transition-all duration-300 focus-within:ring-2 ${
+        <div className={`flex items-center gap-3 rounded-lg border bg-white px-4 py-3.5 transition-all duration-300 focus-within:ring-2 ${
           errors.email
             ? "border-red-500/40 focus-within:border-red-500/60 focus-within:ring-red-500/10"
-            : "border-white/15 focus-within:border-[#aaaaff]/70 focus-within:ring-[#6264b5]/20"
+            : "border-[#e8e5ef] focus-within:border-[#6264b5]/70 focus-within:ring-[#6264b5]/20"
         }`}>
-          <Mail className="h-4 w-4 shrink-0 text-[#9fa3d6]" />
+          <Mail className="h-4 w-4 shrink-0 text-[#8b90a7]" />
           <input
             id="email"
             type="email"
             placeholder="you@gmail.com"
             autoComplete="email"
             aria-invalid={Boolean(errors.email)}
-            className="w-full bg-transparent text-sm text-[#fffdf2] outline-none placeholder:text-[#9699c5]"
+            className="w-full bg-transparent text-sm text-[#071653] outline-none placeholder:text-[#68708b]"
             {...register("email")}
           />
         </div>
-        {errors.email ? <p className="text-xs font-medium text-red-400">{errors.email.message}</p> : null}
+        {errors.email ? <p className="text-xs font-medium text-red-600">{errors.email.message}</p> : null}
       </div>
 
       {/* Password field */}
       <div className="login-field login-field-2 space-y-2">
         <div className="flex items-center justify-between gap-4">
-          <label htmlFor="password" className="block text-sm font-semibold text-[#fffdf2]">
+          <label htmlFor="password" className="block text-sm font-semibold text-[#071653]">
             Password
           </label>
           <Link
@@ -89,38 +89,38 @@ export default function LoginForm() {
             Lupa password?
           </Link>
         </div>
-        <div className={`flex items-center gap-3 rounded-2xl border bg-white/[0.05] px-4 py-3.5 transition-all duration-300 focus-within:ring-2 ${
+        <div className={`flex items-center gap-3 rounded-lg border bg-white px-4 py-3.5 transition-all duration-300 focus-within:ring-2 ${
           errors.password
             ? "border-red-500/40 focus-within:border-red-500/60 focus-within:ring-red-500/10"
-            : "border-white/15 focus-within:border-[#aaaaff]/70 focus-within:ring-[#6264b5]/20"
+            : "border-[#e8e5ef] focus-within:border-[#6264b5]/70 focus-within:ring-[#6264b5]/20"
         }`}>
-          <LockKeyhole className="h-4 w-4 shrink-0 text-[#9fa3d6]" />
+          <LockKeyhole className="h-4 w-4 shrink-0 text-[#8b90a7]" />
           <input
             id="password"
             type={showPassword ? "text" : "password"}
             placeholder="Masukkan password"
             autoComplete="current-password"
             aria-invalid={Boolean(errors.password)}
-            className="w-full bg-transparent text-sm text-[#fffdf2] outline-none placeholder:text-[#9699c5]"
+            className="w-full bg-transparent text-sm text-[#071653] outline-none placeholder:text-[#68708b]"
             {...register("password")}
           />
           <button
             type="button"
             aria-label={showPassword ? "Sembunyikan password" : "Tampilkan password"}
             onClick={() => setShowPassword((current) => !current)}
-            className="rounded-full p-1 text-[#9fa3d6] transition hover:text-[#6264b5]"
+            className="rounded-full p-1 text-[#8b90a7] transition hover:text-[#6264b5]"
           >
             {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
           </button>
         </div>
-        {errors.password ? <p className="text-xs font-medium text-red-400">{errors.password.message}</p> : null}
+        {errors.password ? <p className="text-xs font-medium text-red-600">{errors.password.message}</p> : null}
       </div>
 
       {/* Submit button */}
       <button
         type="submit"
         disabled={isSubmitting}
-        className="inline-flex h-12 w-full items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-r from-[#6264b5] via-[#7779c9] to-[#6264b5] px-6 text-sm font-bold text-[#fffdf2] shadow-lg shadow-[#6264b5]/30 transition-all hover:-translate-y-0.5 hover:shadow-xl hover:shadow-[#6264b5]/40 disabled:pointer-events-none disabled:opacity-60 active:scale-[0.98]"
+        className="inline-flex h-12 w-full items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-r from-[#6264b5] via-[#7779c9] to-[#6264b5] px-6 text-sm font-bold text-white shadow-lg shadow-[#6264b5]/30 transition-all hover:-translate-y-0.5 hover:shadow-xl hover:shadow-[#6264b5]/40 disabled:pointer-events-none disabled:opacity-60 active:scale-[0.98]"
       >
         {isSubmitting ? (
           <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none">
@@ -135,12 +135,12 @@ export default function LoginForm() {
 
       {/* Divider */}
       <div className="flex items-center gap-4">
-        <div className="h-px flex-1 bg-[#283567]" />
-        <span className="text-xs text-[#9fa3d6]">atau</span>
-        <div className="h-px flex-1 bg-[#283567]" />
+        <div className="h-px flex-1 bg-[#e8e5ef]" />
+        <span className="text-xs text-[#8b90a7]">atau</span>
+        <div className="h-px flex-1 bg-[#e8e5ef]" />
       </div>
 
-      <p className="text-center text-sm text-[#b8b8d6]">
+      <p className="text-center text-sm text-[#5c6482]">
         Belum punya akun?{" "}
         <Link href="/register" className="font-semibold text-[#6264b5] transition hover:text-[#8587d8]">
           Buat akun gratis

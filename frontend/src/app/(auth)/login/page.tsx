@@ -9,8 +9,8 @@ export default function LoginPage() {
         eyebrow="Selamat datang kembali"
         title="Masuk ke akunmu"
         description="Masuk untuk menemukan konser dan menyimpan tiket digitalmu."
-        heroImage="/reset-password.png"
-        heroImageAlt="Panggung konser Tixora"
+        invitationTitle="Momen konser favoritmu berikutnya sudah menunggu."
+        invitationDescription="Masuk kembali ke Tixora untuk menjelajahi acara pilihan, melanjutkan rencana menonton, dan menemukan pengalaman live yang ingin kamu kenang bersama orang tersayang."
       >
         <LoginForm />
       </AuthShell>

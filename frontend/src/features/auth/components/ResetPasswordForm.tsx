@@ -37,37 +37,37 @@ export default function ResetPasswordForm({ token }: ResetPasswordFormProps) {
 
     try {
       await resetPassword(token as string, values.newPassword);
-      setSuccessMessage("Password berhasil diperbarui. Silakan masuk dengan password baru.");
+      setSuccessMessage("Password berhasil diubah. Sekarang kamu bisa masuk menggunakan password barumu.");
       reset();
     } catch (error: unknown) {
       setServerError(
-        getApiErrorMessage(error, "Link reset password tidak valid atau sudah kadaluarsa."),
+        getApiErrorMessage(error, "Tautan pemulihan tidak valid atau sudah kedaluwarsa. Minta tautan baru untuk melanjutkan."),
       );
     }
   };
 
   const inputWrap = (hasError: boolean) =>
-    `flex items-center gap-3 rounded-2xl border bg-white/[0.05] px-4 py-3.5 transition-all duration-300 focus-within:ring-2 ${
+    `flex items-center gap-3 rounded-lg border bg-white px-4 py-3.5 transition-all duration-300 focus-within:ring-2 ${
       hasError
         ? "border-red-500/40 focus-within:border-red-500/60 focus-within:ring-red-500/10"
-        : "border-white/15 focus-within:border-[#aaaaff]/70 focus-within:ring-[#6264b5]/20"
+        : "border-[#d9d6e2] focus-within:border-[#6264b5]/70 focus-within:ring-[#6264b5]/20"
     }`;
 
   if (!token) {
     return (
       <div className="text-center">
-        <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-red-500/20 bg-red-500/10 text-red-400">
+        <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-red-600/20 bg-red-50 text-red-600">
           <KeyRound className="h-7 w-7" />
         </span>
-        <h2 className="mt-6 text-2xl font-extrabold text-white">Link tidak valid</h2>
-        <p className="mt-2 text-sm leading-6 text-[#b8b8d6]">
-          Token reset password tidak ditemukan atau sudah tidak berlaku.
+        <h2 className="mt-6 text-2xl font-extrabold text-[#071653]">Tautan tidak dapat digunakan</h2>
+        <p className="mt-2 text-sm leading-6 text-[#5c6482]">
+          Tautan pemulihan tidak ditemukan atau masa berlakunya telah habis. Minta tautan baru untuk membuat password.
         </p>
         <Link
           href="/forgot-password"
           className="mt-7 inline-flex h-11 items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#6264b5] via-[#7779c9] to-[#6264b5] px-6 text-sm font-bold text-[#fffdf2] shadow-lg shadow-[#6264b5]/30 transition-all hover:-translate-y-0.5 hover:shadow-xl hover:shadow-[#6264b5]/40"
         >
-          Minta link baru
+          Minta tautan baru
         </Link>
       </div>
     );
@@ -78,7 +78,7 @@ export default function ResetPasswordForm({ token }: ResetPasswordFormProps) {
       {serverError ? (
         <div
           role="alert"
-          className="flex items-start gap-3 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm leading-6 text-red-400"
+          className="flex items-start gap-3 rounded-lg border border-red-600/20 bg-red-50 px-4 py-3 text-sm leading-6 text-red-700"
         >
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{serverError}</span>
@@ -88,7 +88,7 @@ export default function ResetPasswordForm({ token }: ResetPasswordFormProps) {
       {successMessage ? (
         <div
           role="status"
-          className="flex items-start gap-3 rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-3 text-sm leading-6 text-emerald-400"
+          className="flex items-start gap-3 rounded-lg border border-emerald-600/20 bg-emerald-50 px-4 py-3 text-sm leading-6 text-emerald-700"
         >
           <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{successMessage}</span>
@@ -106,53 +106,53 @@ export default function ResetPasswordForm({ token }: ResetPasswordFormProps) {
         <>
           {/* New password */}
           <div className="space-y-2">
-            <label htmlFor="newPassword" className="block text-sm font-semibold text-[#fffdf2]">
+            <label htmlFor="newPassword" className="block text-sm font-semibold text-[#071653]">
               Password baru
             </label>
             <div className={inputWrap(Boolean(errors.newPassword))}>
-              <LockKeyhole className="h-4 w-4 shrink-0 text-[#9fa3d6]" />
+              <LockKeyhole className="h-4 w-4 shrink-0 text-[#6264b5]" />
               <input
                 id="newPassword"
                 type={showPassword ? "text" : "password"}
-                placeholder="Minimal 8 karakter"
+                placeholder="Buat password minimal 8 karakter"
                 autoComplete="new-password"
                 aria-invalid={Boolean(errors.newPassword)}
-                className="w-full bg-transparent text-sm text-[#fffdf2] outline-none placeholder:text-[#9699c5]"
+                className="w-full bg-transparent text-sm text-[#071653] outline-none placeholder:text-[#68708b]"
                 {...register("newPassword")}
               />
               <button
                 type="button"
                 aria-label={showPassword ? "Sembunyikan password" : "Tampilkan password"}
                 onClick={() => setShowPassword((current) => !current)}
-                className="rounded-full p-1 text-[#9fa3d6] transition hover:text-[#6264b5]"
+                className="rounded-full p-1 text-[#68708b] transition hover:text-[#6264b5]"
               >
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
             </div>
             {errors.newPassword ? (
-              <p className="text-xs font-medium text-red-400">{errors.newPassword.message}</p>
+              <p className="text-xs font-medium text-red-600">{errors.newPassword.message}</p>
             ) : null}
           </div>
 
           {/* Confirm password */}
           <div className="space-y-2">
-            <label htmlFor="confirmPassword" className="block text-sm font-semibold text-[#fffdf2]">
-              Konfirmasi password
+            <label htmlFor="confirmPassword" className="block text-sm font-semibold text-[#071653]">
+              Ulangi password baru
             </label>
             <div className={inputWrap(Boolean(errors.confirmPassword))}>
-              <ShieldCheck className="h-4 w-4 shrink-0 text-[#9fa3d6]" />
+              <ShieldCheck className="h-4 w-4 shrink-0 text-[#6264b5]" />
               <input
                 id="confirmPassword"
                 type={showPassword ? "text" : "password"}
-                placeholder="Ulangi password baru"
+                placeholder="Masukkan kembali password baru"
                 autoComplete="new-password"
                 aria-invalid={Boolean(errors.confirmPassword)}
-                className="w-full bg-transparent text-sm text-[#fffdf2] outline-none placeholder:text-[#9699c5]"
+                className="w-full bg-transparent text-sm text-[#071653] outline-none placeholder:text-[#68708b]"
                 {...register("confirmPassword")}
               />
             </div>
             {errors.confirmPassword ? (
-              <p className="text-xs font-medium text-red-400">{errors.confirmPassword.message}</p>
+              <p className="text-xs font-medium text-red-600">{errors.confirmPassword.message}</p>
             ) : null}
           </div>
 
@@ -170,14 +170,14 @@ export default function ResetPasswordForm({ token }: ResetPasswordFormProps) {
             ) : (
               <KeyRound className="h-4 w-4" />
             )}
-            Simpan password baru
+            {isSubmitting ? "Menyimpan password..." : "Simpan password baru"}
           </button>
 
           <Link
             href="/login"
             className="block text-center text-xs font-semibold text-[#6264b5] transition hover:text-[#8587d8]"
           >
-            Kembali ke login
+            Kembali ke halaman login
           </Link>
         </>
       )}

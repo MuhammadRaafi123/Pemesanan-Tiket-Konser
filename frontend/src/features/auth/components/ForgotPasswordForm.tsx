@@ -37,7 +37,7 @@ export default function ForgotPasswordForm() {
       {serverError ? (
         <div
           role="alert"
-          className="flex items-start gap-3 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm leading-6 text-red-400"
+          className="flex items-start gap-3 rounded-lg border border-red-600/20 bg-red-50 px-4 py-3 text-sm leading-6 text-red-700"
         >
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{serverError}</span>
@@ -46,28 +46,28 @@ export default function ForgotPasswordForm() {
 
       {/* Email field */}
       <div className="login-field space-y-2">
-        <label htmlFor="email" className="block text-sm font-semibold text-[#fffdf2]">
-          Email akun
+        <label htmlFor="email" className="block text-sm font-semibold text-[#071653]">
+          Email terdaftar
         </label>
-        <div className={`flex items-center gap-3 rounded-2xl border bg-white/[0.05] px-4 py-3.5 transition-all duration-300 focus-within:ring-2 ${
+        <div className={`flex items-center gap-3 rounded-lg border bg-white px-4 py-3.5 transition-all duration-300 focus-within:ring-2 ${
           errors.email
             ? "border-red-500/40 focus-within:border-red-500/60 focus-within:ring-red-500/10"
-            : "border-white/15 focus-within:border-[#aaaaff]/70 focus-within:ring-[#6264b5]/20"
+            : "border-[#d9d6e2] focus-within:border-[#6264b5]/70 focus-within:ring-[#6264b5]/20"
         }`}>
-          <Mail className="h-4 w-4 shrink-0 text-[#9fa3d6]" />
+          <Mail className="h-4 w-4 shrink-0 text-[#6264b5]" />
           <input
             id="email"
             type="email"
-            placeholder="you@example.com"
+            placeholder="nama@email.com"
             autoComplete="email"
             aria-invalid={Boolean(errors.email)}
-            className="w-full bg-transparent text-sm text-[#fffdf2] outline-none placeholder:text-[#9699c5]"
+            className="w-full bg-transparent text-sm text-[#071653] outline-none placeholder:text-[#68708b]"
             {...register("email")}
           />
         </div>
-        {errors.email ? <p className="text-xs font-medium text-red-400">{errors.email.message}</p> : null}
-        <p className="text-[0.68rem] leading-5 text-[#9fa3d6]">
-          Kami akan mengirim link reset yang aman ke email terdaftarmu.
+        {errors.email ? <p className="text-xs font-medium text-red-600">{errors.email.message}</p> : null}
+        <p className="text-xs leading-5 text-[#5c6482]">
+          Tautan untuk membuat password baru akan dikirim ke alamat email ini.
         </p>
       </div>
 
@@ -85,11 +85,11 @@ export default function ForgotPasswordForm() {
         ) : (
           <Send className="h-4 w-4" />
         )}
-        Kirim link reset
+        {isSubmitting ? "Mengirim tautan..." : "Kirim tautan pemulihan"}
       </button>
 
-      <p className="text-center text-sm text-[#b8b8d6]">
-        Ingat passwordmu?{" "}
+      <p className="text-center text-sm text-[#5c6482]">
+        Sudah ingat password?{" "}
         <Link href="/login" className="font-semibold text-[#6264b5] transition hover:text-[#8587d8]">
           Kembali ke login
         </Link>

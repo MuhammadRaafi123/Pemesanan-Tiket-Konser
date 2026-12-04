@@ -52,6 +52,7 @@ export function Navbar() {
   const isLanding = pathname === "/";
   const isMemberPage =
     pathname.startsWith("/home") ||
+    pathname.startsWith("/profile") ||
     pathname.startsWith("/tickets") ||
     pathname.startsWith("/orders") ||
     pathname.startsWith("/payments");

@@ -197,6 +197,24 @@ export const getUserById =
     return user;
   };
 
+export const updateUserProfile = async (userId, { name, phone }) => {
+  const { data: user, error } = await supabase
+    .from("users")
+    .update({
+      name,
+      phone: phone || null,
+    })
+    .eq("id", userId)
+    .select("id, name, email, phone, role, created_at")
+    .single();
+
+  if (error) {
+    throw error;
+  }
+
+  return user;
+};
+
 
 // =====================================================
 // FORGOT PASSWORD

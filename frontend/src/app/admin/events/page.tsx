@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import {
   CalendarDays,
   LoaderCircle,
@@ -15,13 +15,13 @@ import {
   X,
 } from "lucide-react";
 import api from "@/lib/axios";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/components/shared/ToastProvider";
 import { getApiErrorMessage } from "@/lib/apiError";
 import { formatEventDate } from "@/lib/format";
 import { resolveMediaUrl } from "@/lib/media";
-import type { Artist } from "@/features/artists/types";
 import type { Event } from "@/features/events/types";
-import type { ApiResponse } from "@/types/api";
+import { adminQueryDefaults, adminQueryKeys, fetchAdminArtistsList, fetchAdminEventList } from "@/features/admin/queries";
 
 type EventStatusFilter = "all" | "open" | "closed";
 
@@ -39,9 +39,20 @@ function localDateTimeValue(value: string) {
 
 export default function AdminEventsPage() {
   const { success, error } = useToast();
-  const [events, setEvents] = useState<Event[]>([]);
-  const [artists, setArtists] = useState<Artist[]>([]);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
+  const eventsQuery = useQuery({
+    ...adminQueryDefaults,
+    queryKey: adminQueryKeys.events,
+    queryFn: fetchAdminEventList,
+  });
+  const artistsQuery = useQuery({
+    ...adminQueryDefaults,
+    queryKey: adminQueryKeys.artists,
+    queryFn: fetchAdminArtistsList,
+  });
+  const events = useMemo(() => eventsQuery.data ?? [], [eventsQuery.data]);
+  const artists = useMemo(() => artistsQuery.data ?? [], [artistsQuery.data]);
+  const loading = eventsQuery.isPending || artistsQuery.isPending;
   const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<EventStatusFilter>("all");
@@ -56,29 +67,14 @@ export default function AdminEventsPage() {
   const [status, setStatus] = useState<"open" | "closed">("open");
   const [poster, setPoster] = useState<File | null>(null);
 
-  const loadData = useCallback(
-    async (showLoading = true) => {
-      if (showLoading) setLoading(true);
-      try {
-        const [eventResponse, artistResponse] = await Promise.all([
-          api.get<ApiResponse<Event[]>>("/events"),
-          api.get<ApiResponse<Artist[]>>("/artists"),
-        ]);
-        setEvents(eventResponse.data.data ?? []);
-        setArtists(artistResponse.data.data ?? []);
-      } catch (err) {
-        error(getApiErrorMessage(err, "Data event tidak dapat dimuat."));
-      } finally {
-        setLoading(false);
-      }
-    },
-    [error],
-  );
-
   useEffect(() => {
-    const timer = window.setTimeout(() => void loadData(), 0);
-    return () => window.clearTimeout(timer);
-  }, [loadData]);
+    if (eventsQuery.error) {
+      error(getApiErrorMessage(eventsQuery.error, "Data event tidak dapat dimuat."));
+    }
+    if (artistsQuery.error) {
+      error(getApiErrorMessage(artistsQuery.error, "Data artis tidak dapat dimuat."));
+    }
+  }, [artistsQuery.error, error, eventsQuery.error]);
 
   const filteredEvents = useMemo(() => {
     const query = search.trim().toLocaleLowerCase("id");
@@ -144,7 +140,7 @@ export default function AdminEventsPage() {
 
       setDialogOpen(false);
       resetForm();
-      await loadData(false);
+      await queryClient.invalidateQueries({ queryKey: adminQueryKeys.root });
     } catch (err) {
       error(getApiErrorMessage(err, "Event gagal disimpan."));
     } finally {
@@ -165,7 +161,7 @@ export default function AdminEventsPage() {
     try {
       await api.delete(`/events/${event.id}`);
       success("Event berhasil dihapus.");
-      await loadData(false);
+      await queryClient.invalidateQueries({ queryKey: adminQueryKeys.root });
     } catch (err) {
       error(getApiErrorMessage(err, "Event gagal dihapus."));
     } finally {
@@ -194,11 +190,11 @@ export default function AdminEventsPage() {
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => void loadData()}
-              disabled={loading}
+              onClick={() => void queryClient.invalidateQueries({ queryKey: adminQueryKeys.root })}
+              disabled={eventsQuery.isFetching || artistsQuery.isFetching}
               className="inline-flex h-10 items-center gap-2 rounded-xl border border-[rgba(201,168,94,0.2)] bg-white/[0.03] px-3.5 text-xs font-semibold text-[#c9a85e] transition hover:bg-[#c9a85e]/10 disabled:opacity-50"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+              <RefreshCw className={`h-3.5 w-3.5 ${eventsQuery.isFetching || artistsQuery.isFetching ? "animate-spin" : ""}`} />
               Muat ulang
             </button>
             <button
@@ -216,8 +212,8 @@ export default function AdminEventsPage() {
         {artists.length === 0 && !loading && (
           <p className="mt-5 rounded-xl border border-amber-400/20 bg-amber-400/[0.06] px-4 py-3 text-xs leading-5 text-amber-200/80">
             Tambahkan artis terlebih dahulu di{" "}
-            <a className="font-semibold underline underline-offset-2" href="/admin/catalog">
-              Katalog
+            <a className="font-semibold underline underline-offset-2" href="/admin/artists">
+              halaman Artis
             </a>{" "}
             sebelum membuat event.
           </p>

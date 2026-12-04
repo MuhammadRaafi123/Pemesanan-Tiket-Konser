@@ -1,42 +1,32 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { LoaderCircle, RefreshCw, Search, Users } from "lucide-react";
-import api from "@/lib/axios";
+import { useQuery } from "@tanstack/react-query";
 import { useToast } from "@/components/shared/ToastProvider";
 import { getApiErrorMessage } from "@/lib/apiError";
 import { formatEventDate } from "@/lib/format";
-import type { User } from "@/features/auth/types";
-import type { ApiResponse } from "@/types/api";
+import { adminQueryDefaults, adminQueryKeys, fetchAdminUserList } from "@/features/admin/queries";
 
 const field =
   "h-11 w-full rounded-xl border border-white/10 bg-[#11110f] pl-9 pr-3 text-sm text-[#f5f0e5] outline-none transition placeholder:text-white/30 focus:border-[#c9a85e]";
 
 export default function AdminUsersPage() {
   const { error } = useToast();
-  const [users, setUsers] = useState<User[]>([]);
-  const [loading, setLoading] = useState(true);
+  const usersQuery = useQuery({
+    ...adminQueryDefaults,
+    queryKey: adminQueryKeys.users,
+    queryFn: fetchAdminUserList,
+  });
+  const users = useMemo(() => usersQuery.data ?? [], [usersQuery.data]);
+  const loading = usersQuery.isPending;
   const [search, setSearch] = useState("");
 
-  const loadUsers = useCallback(
-    async (showLoading = true) => {
-      if (showLoading) setLoading(true);
-      try {
-        const response = await api.get<ApiResponse<User[]>>("/users");
-        setUsers(response.data.data ?? []);
-      } catch (err) {
-        error(getApiErrorMessage(err, "Data pengguna tidak dapat dimuat."));
-      } finally {
-        setLoading(false);
-      }
-    },
-    [error],
-  );
-
   useEffect(() => {
-    const timer = window.setTimeout(() => void loadUsers(), 0);
-    return () => window.clearTimeout(timer);
-  }, [loadUsers]);
+    if (usersQuery.error) {
+      error(getApiErrorMessage(usersQuery.error, "Data pengguna tidak dapat dimuat."));
+    }
+  }, [error, usersQuery.error]);
 
   const filteredUsers = useMemo(() => {
     const query = search.trim().toLocaleLowerCase("id");
@@ -68,11 +58,11 @@ export default function AdminUsersPage() {
           </div>
           <button
             type="button"
-            onClick={() => void loadUsers()}
-            disabled={loading}
+            onClick={() => void usersQuery.refetch()}
+            disabled={usersQuery.isFetching}
             className="inline-flex h-10 items-center gap-2 self-start rounded-xl border border-[rgba(201,168,94,0.2)] bg-white/[0.03] px-3.5 text-xs font-semibold text-[#c9a85e] transition hover:bg-[#c9a85e]/10 disabled:opacity-50 sm:self-auto"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+            <RefreshCw className={`h-3.5 w-3.5 ${usersQuery.isFetching ? "animate-spin" : ""}`} />
             Muat ulang
           </button>
         </header>

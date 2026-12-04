@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import {
   LoaderCircle,
   Pencil,
@@ -12,24 +12,32 @@ import {
   X,
 } from "lucide-react";
 import api from "@/lib/axios";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/components/shared/ToastProvider";
 import { getApiErrorMessage } from "@/lib/apiError";
 import { formatCurrency } from "@/lib/format";
-import type { Event, TicketCategory } from "@/features/events/types";
-import type { ApiResponse } from "@/types/api";
-
-type AdminTicket = TicketCategory & {
-  events?: { id: number | string; title: string };
-};
+import type { TicketCategory as AdminTicket } from "@/features/events/types";
+import { adminQueryDefaults, adminQueryKeys, fetchAdminEventList, fetchAdminTicketList } from "@/features/admin/queries";
 
 const field =
   "h-11 w-full rounded-xl border border-white/10 bg-[#11110f] px-3 text-sm text-[#f5f0e5] outline-none transition placeholder:text-white/30 focus:border-[#c9a85e]";
 
 export default function AdminTicketsPage() {
   const { success, error } = useToast();
-  const [tickets, setTickets] = useState<AdminTicket[]>([]);
-  const [events, setEvents] = useState<Event[]>([]);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
+  const ticketsQuery = useQuery({
+    ...adminQueryDefaults,
+    queryKey: adminQueryKeys.tickets,
+    queryFn: fetchAdminTicketList,
+  });
+  const eventsQuery = useQuery({
+    ...adminQueryDefaults,
+    queryKey: adminQueryKeys.events,
+    queryFn: fetchAdminEventList,
+  });
+  const tickets = useMemo(() => ticketsQuery.data ?? [], [ticketsQuery.data]);
+  const events = useMemo(() => eventsQuery.data ?? [], [eventsQuery.data]);
+  const loading = ticketsQuery.isPending || eventsQuery.isPending;
   const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -39,29 +47,14 @@ export default function AdminTicketsPage() {
   const [price, setPrice] = useState("");
   const [quota, setQuota] = useState("");
 
-  const loadData = useCallback(
-    async (showLoading = true) => {
-      if (showLoading) setLoading(true);
-      try {
-        const [ticketResponse, eventResponse] = await Promise.all([
-          api.get<ApiResponse<AdminTicket[]>>("/tickets"),
-          api.get<ApiResponse<Event[]>>("/events"),
-        ]);
-        setTickets(ticketResponse.data.data ?? []);
-        setEvents(eventResponse.data.data ?? []);
-      } catch (err) {
-        error(getApiErrorMessage(err, "Data kategori tiket tidak dapat dimuat."));
-      } finally {
-        setLoading(false);
-      }
-    },
-    [error],
-  );
-
   useEffect(() => {
-    const timer = window.setTimeout(() => void loadData(), 0);
-    return () => window.clearTimeout(timer);
-  }, [loadData]);
+    if (ticketsQuery.error) {
+      error(getApiErrorMessage(ticketsQuery.error, "Data kategori tiket tidak dapat dimuat."));
+    }
+    if (eventsQuery.error) {
+      error(getApiErrorMessage(eventsQuery.error, "Data event tidak dapat dimuat."));
+    }
+  }, [error, eventsQuery.error, ticketsQuery.error]);
 
   const filteredTickets = useMemo(() => {
     const query = search.trim().toLocaleLowerCase("id");
@@ -125,7 +118,7 @@ export default function AdminTicketsPage() {
       }
       setDialogOpen(false);
       resetForm();
-      await loadData(false);
+      await queryClient.invalidateQueries({ queryKey: adminQueryKeys.root });
     } catch (err) {
       error(getApiErrorMessage(err, "Kategori tiket gagal disimpan."));
     } finally {
@@ -146,7 +139,7 @@ export default function AdminTicketsPage() {
     try {
       await api.delete(`/tickets/${ticket.id}`);
       success("Kategori tiket berhasil dihapus.");
-      await loadData(false);
+      await queryClient.invalidateQueries({ queryKey: adminQueryKeys.root });
     } catch (err) {
       error(getApiErrorMessage(err, "Kategori tiket gagal dihapus."));
     } finally {
@@ -175,11 +168,11 @@ export default function AdminTicketsPage() {
           <div className="flex gap-2">
             <button
               type="button"
-              onClick={() => void loadData()}
-              disabled={loading}
+              onClick={() => void queryClient.invalidateQueries({ queryKey: adminQueryKeys.root })}
+              disabled={ticketsQuery.isFetching || eventsQuery.isFetching}
               className="inline-flex h-10 items-center gap-2 rounded-xl border border-[rgba(201,168,94,0.2)] bg-white/[0.03] px-3.5 text-xs font-semibold text-[#c9a85e] transition hover:bg-[#c9a85e]/10 disabled:opacity-50"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+              <RefreshCw className={`h-3.5 w-3.5 ${ticketsQuery.isFetching || eventsQuery.isFetching ? "animate-spin" : ""}`} />
               Muat ulang
             </button>
             <button

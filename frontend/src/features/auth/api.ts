@@ -49,6 +49,14 @@ export const getProfile = async (): Promise<User> => {
   return response.data.data;
 };
 
+export const updateProfile = async (payload: {
+  name: string;
+  phone?: string;
+}): Promise<User> => {
+  const response = await api.patch<ApiResponse<User>>("/auth/profile", payload);
+  return response.data.data;
+};
+
 // =====================================================
 // FORGOT PASSWORD
 // =====================================================

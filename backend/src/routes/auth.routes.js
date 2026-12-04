@@ -4,6 +4,7 @@ import {
   register,
   login,
   getProfile,
+  updateProfile,
   forgotPassword,
   resetPassword,
 } from "../controllers/auth.controller.js";
@@ -21,6 +22,7 @@ import {
   loginSchema,
   forgotPasswordSchema,
   resetPasswordSchema,
+  updateProfileSchema,
 } from "../validators/auth.validator.js";
 
 
@@ -58,6 +60,13 @@ router.get(
   "/profile",
   authenticate,
   getProfile
+);
+
+router.patch(
+  "/profile",
+  authenticate,
+  validate(updateProfileSchema),
+  updateProfile
 );
 
 

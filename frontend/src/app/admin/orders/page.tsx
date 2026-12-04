@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Check,
   Clock3,
@@ -11,12 +11,14 @@ import {
   X,
 } from "lucide-react";
 import api from "@/lib/axios";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/components/shared/ToastProvider";
 import { getApiErrorMessage } from "@/lib/apiError";
 import { formatCurrency, formatEventDate } from "@/lib/format";
 import { resolveMediaUrl } from "@/lib/media";
 import { fetchAdminOrders, type AdminOrder } from "@/features/orders/adminApi";
 import type { ApiResponse } from "@/types/api";
+import { adminQueryDefaults, adminQueryKeys } from "@/features/admin/queries";
 
 type OrderStatusFilter = "all" | AdminOrder["status"];
 
@@ -46,30 +48,23 @@ function paymentLabel(method?: string) {
 
 export default function AdminOrdersPage() {
   const { success, error } = useToast();
-  const [orders, setOrders] = useState<AdminOrder[]>([]);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
+  const ordersQuery = useQuery({
+    ...adminQueryDefaults,
+    queryKey: adminQueryKeys.orders,
+    queryFn: fetchAdminOrders,
+  });
+  const orders = useMemo(() => ordersQuery.data ?? [], [ordersQuery.data]);
+  const loading = ordersQuery.isPending;
   const [updatingId, setUpdatingId] = useState<number | string | null>(null);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<OrderStatusFilter>("all");
 
-  const loadOrders = useCallback(
-    async (showLoading = true) => {
-      if (showLoading) setLoading(true);
-      try {
-        setOrders(await fetchAdminOrders());
-      } catch (err) {
-        error(getApiErrorMessage(err, "Data pesanan tidak dapat dimuat."));
-      } finally {
-        setLoading(false);
-      }
-    },
-    [error],
-  );
-
   useEffect(() => {
-    const timer = window.setTimeout(() => void loadOrders(), 0);
-    return () => window.clearTimeout(timer);
-  }, [loadOrders]);
+    if (ordersQuery.error) {
+      error(getApiErrorMessage(ordersQuery.error, "Data pesanan tidak dapat dimuat."));
+    }
+  }, [error, ordersQuery.error]);
 
   const filteredOrders = useMemo(() => {
     const query = search.trim().toLocaleLowerCase("id");
@@ -117,7 +112,7 @@ export default function AdminOrdersPage() {
           ? "Pembayaran berhasil disetujui."
           : "Pembayaran berhasil ditolak.",
       );
-      await loadOrders(false);
+      await queryClient.invalidateQueries({ queryKey: adminQueryKeys.root });
     } catch (err) {
       error(getApiErrorMessage(err, "Status pembayaran gagal diperbarui."));
     } finally {
@@ -186,11 +181,11 @@ export default function AdminOrdersPage() {
           </div>
           <button
             type="button"
-            onClick={() => void loadOrders()}
-            disabled={loading}
+            onClick={() => void ordersQuery.refetch()}
+            disabled={ordersQuery.isFetching}
             className="inline-flex h-10 items-center gap-2 self-start rounded-xl border border-[rgba(201,168,94,0.2)] bg-white/[0.03] px-3.5 text-xs font-semibold text-[#c9a85e] transition hover:bg-[#c9a85e]/10 disabled:opacity-50 sm:self-auto"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+            <RefreshCw className={`h-3.5 w-3.5 ${ordersQuery.isFetching ? "animate-spin" : ""}`} />
             Muat ulang
           </button>
         </header>

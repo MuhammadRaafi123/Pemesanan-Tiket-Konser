@@ -12,7 +12,7 @@ interface SplashScreenProps {
 }
 
 const SPLASH_STORAGE_KEY = "tixora-splash-seen";
-const OPEN_DURATION = 1100;
+const OPEN_DURATION = 800;
 
 export function SplashScreen({
   duration = 3000,
@@ -20,7 +20,8 @@ export function SplashScreen({
   className,
   onComplete,
 }: SplashScreenProps) {
-  const [visible, setVisible] = useState(true);
+  const [visible, setVisible] = useState(false);
+  const [checking, setChecking] = useState(true);
   const [opening, setOpening] = useState(false);
 
   useEffect(() => {
@@ -36,30 +37,45 @@ export function SplashScreen({
       }
     }
 
-    if (hasSeen) {
-      const skipTimer = window.setTimeout(() => {
+    let openTimer = 0;
+    let finishTimer = 0;
+    const previousOverflow = document.body.style.overflow;
+    const beginTimer = window.setTimeout(() => {
+      setChecking(false);
+
+      if (hasSeen) {
         setVisible(false);
         onComplete?.();
-      }, 0);
-      return () => window.clearTimeout(skipTimer);
-    }
+        return;
+      }
 
-    const openTimer = window.setTimeout(() => {
-      setOpening(true);
-    }, Math.max(0, duration - OPEN_DURATION));
+      setVisible(true);
+      setOpening(false);
+      document.body.style.overflow = "hidden";
 
-    const finishTimer = window.setTimeout(() => {
-      setVisible(false);
-      onComplete?.();
-    }, duration);
+      const safeDuration = Math.max(OPEN_DURATION + 300, duration);
+      const openingDelay = Math.max(0, safeDuration - OPEN_DURATION);
+
+      openTimer = window.setTimeout(() => {
+        setOpening(true);
+      }, openingDelay);
+
+      finishTimer = window.setTimeout(() => {
+        setVisible(false);
+        document.body.style.overflow = previousOverflow;
+        onComplete?.();
+      }, safeDuration);
+    }, 0);
 
     return () => {
+      window.clearTimeout(beginTimer);
       window.clearTimeout(openTimer);
       window.clearTimeout(finishTimer);
+      document.body.style.overflow = previousOverflow;
     };
   }, [duration, onComplete, showOnce]);
 
-  if (!visible) return null;
+  if (checking || !visible) return null;
 
   return (
     <div
@@ -80,7 +96,7 @@ export function SplashScreen({
         aria-hidden="true"
         className="splash-shutter splash-shutter-right"
       />
-      <div className="splash-exit-content relative z-10 flex w-[min(100%-2rem,32rem)] flex-col items-center">
+      <div className="splash-exit-content relative z-10 flex w-[calc(100%-2rem)] max-w-lg flex-col items-center">
         <div className="splash-content flex w-full flex-col items-center px-6 py-10 text-center">
           <div className="relative mb-7 flex items-center justify-center">
             <Image

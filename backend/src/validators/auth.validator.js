@@ -71,6 +71,25 @@ export const loginSchema = z.object({
   }),
 });
 
+// =====================================================
+// UPDATE PROFILE
+// =====================================================
+
+export const updateProfileSchema = z.object({
+  body: z.object({
+    name: z
+      .string()
+      .trim()
+      .min(3, "Nama minimal 3 karakter")
+      .max(150, "Nama maksimal 150 karakter"),
+    phone: z
+      .string()
+      .trim()
+      .max(30, "Nomor telepon maksimal 30 karakter")
+      .optional(),
+  }),
+});
+
 
 // =====================================================
 // FORGOT PASSWORD

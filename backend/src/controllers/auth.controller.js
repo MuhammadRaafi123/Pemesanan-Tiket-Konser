@@ -2,6 +2,7 @@ import {
   registerUser,
   loginUser,
   getUserById,
+  updateUserProfile,
   forgotPasswordUser,
   resetPasswordUser,
 } from "../services/auth.service.js";
@@ -111,6 +112,20 @@ export const getProfile = async (
       user
     );
 
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const updateProfile = async (req, res, next) => {
+  try {
+    const user = await updateUserProfile(req.user.id, req.validated.body);
+
+    return successResponse(
+      res,
+      "Profil berhasil diperbarui",
+      user
+    );
   } catch (error) {
     next(error);
   }

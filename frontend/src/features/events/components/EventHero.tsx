@@ -18,7 +18,7 @@ import type { Event } from "../types";
 import { Reveal, Stagger } from "@/components/shared/Reveal";
 import { useToast } from "@/components/shared/ToastProvider";
 import { formatEventDate, formatEventTime } from "@/lib/format";
-import { resolveMediaUrl } from "@/lib/media";
+import { isExternalImageUrl, resolveMediaUrl } from "@/lib/media";
 import { usePathname } from "next/navigation";
 
 interface EventHeroProps {
@@ -48,6 +48,9 @@ export function EventHero({ event }: EventHeroProps) {
     : event.artists
       ? [event.artists]
       : [];
+  const performanceSchedule = (event.performances ?? [])
+    .filter((performance) => performance.start_time && performance.artist)
+    .sort((a, b) => a.sort_order - b.sort_order);
 
   const specs = [
     {
@@ -145,6 +148,7 @@ export function EventHero({ event }: EventHeroProps) {
                 alt={event.title}
                 fill
                 priority
+                unoptimized={isExternalImageUrl(event.poster)}
                 sizes="(max-width: 1024px) 92vw, 40vw"
                 className="object-cover transition-transform duration-700 group-hover/poster:scale-105"
               />
@@ -191,7 +195,7 @@ export function EventHero({ event }: EventHeroProps) {
                     {lineupArtists.map((artist) => (
                       <Link
                         key={artist.id}
-                        href={`${artistPath}/${artist.id}`}
+                        href={`${artistPath}/${artist.slug ?? artist.id}`}
                         className="group inline-flex items-center gap-2 rounded-xl border border-[#e8e5ef] bg-[#f7f4fa] py-1.5 pl-1.5 pr-3 transition-colors hover:border-[#c8b7db] hover:bg-[#eeebf4]"
                       >
                         <span className="relative h-9 w-9 overflow-hidden rounded-lg border border-[#c8b7db] bg-white">
@@ -199,6 +203,7 @@ export function EventHero({ event }: EventHeroProps) {
                             src={resolveMediaUrl(artist.photo || "/globe.svg")}
                             alt={artist.name}
                             fill
+                            unoptimized={isExternalImageUrl(artist.photo)}
                             sizes="36px"
                             className="object-cover transition-transform duration-500 group-hover:scale-110"
                           />
@@ -208,6 +213,35 @@ export function EventHero({ event }: EventHeroProps) {
                       </Link>
                     ))}
                   </div>
+                </div>
+              </Reveal>
+            ) : null}
+
+            {performanceSchedule.length > 0 ? (
+              <Reveal delay={180}>
+                <div className="mt-5">
+                  <p className="mb-2 text-[10px] font-bold uppercase tracking-widest text-[#5c6482]">
+                    Jadwal Tampil
+                  </p>
+                  <ol className="grid gap-2 sm:grid-cols-2">
+                    {performanceSchedule.map((performance) => (
+                      <li
+                        key={performance.id ?? `${performance.artist_id}-${performance.sort_order}`}
+                        className="flex items-center justify-between gap-3 rounded-xl border border-[#e8e5ef] bg-[#fffdf2] px-3.5 py-3"
+                      >
+                        <span className="min-w-0 truncate text-xs font-bold text-[#071653]">
+                          {performance.artist?.name}
+                        </span>
+                        <time className="shrink-0 rounded-lg bg-[#eeebf4] px-2.5 py-1.5 text-xs font-extrabold tabular-nums text-[#6264b5]">
+                          {performance.start_time?.slice(0, 5)}
+                          {performance.end_time
+                            ? `–${performance.end_time.slice(0, 5)}`
+                            : ""}
+                          {" WIB"}
+                        </time>
+                      </li>
+                    ))}
+                  </ol>
                 </div>
               </Reveal>
             ) : null}

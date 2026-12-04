@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   CalendarDays,
+  Eye,
+  EyeOff,
   KeyRound,
   LoaderCircle,
   LockKeyhole,
@@ -13,8 +15,9 @@ import {
   Save,
   ShieldCheck,
   UserRound,
+  X,
 } from "lucide-react";
-import { getProfile, updateProfile } from "@/features/auth/api";
+import { changePassword, getProfile, updateProfile } from "@/features/auth/api";
 import type { User } from "@/features/auth/types";
 import { useAuthStore } from "@/stores/authStore";
 import { useToast } from "@/components/shared/ToastProvider";
@@ -31,7 +34,13 @@ export default function AdminProfilePage() {
   const [phone, setPhone] = useState(user?.phone ?? "");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [passwordSaving, setPasswordSaving] = useState(false);
   const [loadError, setLoadError] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPasswords, setShowPasswords] = useState(false);
+  const [passwordFormOpen, setPasswordFormOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -83,6 +92,46 @@ export default function AdminProfilePage() {
     } finally {
       setSaving(false);
     }
+  };
+
+  const handlePasswordChange = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
+    if (newPassword.length < 8 || newPassword.length > 100) {
+      error("Kata sandi baru harus berisi 8 sampai 100 karakter.");
+      return;
+    }
+
+    if (newPassword !== confirmPassword) {
+      error("Konfirmasi kata sandi baru tidak cocok.");
+      return;
+    }
+
+    setPasswordSaving(true);
+    try {
+      await changePassword({
+        current_password: currentPassword,
+        new_password: newPassword,
+      });
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setShowPasswords(false);
+      setPasswordFormOpen(false);
+      success("Kata sandi berhasil diubah.");
+    } catch (err) {
+      error(getApiErrorMessage(err, "Kata sandi gagal diubah."));
+    } finally {
+      setPasswordSaving(false);
+    }
+  };
+
+  const closePasswordForm = () => {
+    setCurrentPassword("");
+    setNewPassword("");
+    setConfirmPassword("");
+    setShowPasswords(false);
+    setPasswordFormOpen(false);
   };
 
   const initials = (profile?.name ?? user?.name ?? "AD")
@@ -303,17 +352,122 @@ export default function AdminProfilePage() {
                 <div className="min-w-0 flex-1">
                   <p className="text-xs font-bold text-[#343960]">Kata sandi</p>
                   <p className="mt-1 text-[11px] text-[#9299b2]">
-                    Gunakan kata sandi yang kuat untuk menjaga akun.
+                    Ubah kata sandi akun untuk menjaga keamanan.
                   </p>
                 </div>
-                <Link
-                  href="/forgot-password"
-                  className="inline-flex h-9 items-center justify-center gap-2 self-start rounded-xl border border-[#e4e7f2] px-3 text-xs font-bold text-[#4f46e5] transition hover:bg-[#f5f6ff] sm:self-auto"
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (passwordFormOpen) {
+                      closePasswordForm();
+                    } else {
+                      setPasswordFormOpen(true);
+                    }
+                  }}
+                  disabled={passwordSaving}
+                  aria-expanded={passwordFormOpen}
+                  aria-controls="admin-password-change-form"
+                  className="inline-flex h-9 items-center justify-center gap-2 self-start rounded-xl border border-[#e4e7f2] px-3 text-xs font-bold text-[#4f46e5] transition hover:bg-[#f5f6ff] disabled:opacity-50 sm:self-auto"
                 >
-                  Ubah kata sandi
-                  <KeyRound className="h-3.5 w-3.5" />
-                </Link>
+                  {passwordFormOpen ? "Tutup" : "Ubah kata sandi"}
+                  {passwordFormOpen ? <X className="h-3.5 w-3.5" /> : <KeyRound className="h-3.5 w-3.5" />}
+                </button>
               </div>
+
+              {passwordFormOpen && (
+              <form
+                id="admin-password-change-form"
+                onSubmit={handlePasswordChange}
+                className="space-y-4 py-4"
+              >
+                <label className="block">
+                  <span className="mb-2 block text-xs font-bold text-[#343960]">
+                    Kata sandi saat ini
+                  </span>
+                  <input
+                    type={showPasswords ? "text" : "password"}
+                    autoComplete="current-password"
+                    required
+                    maxLength={100}
+                    value={currentPassword}
+                    onChange={(event) => setCurrentPassword(event.target.value)}
+                    className="h-11 w-full rounded-xl border border-[#dfe4f0] bg-[#f8faff] px-3 text-sm text-[#252a54] outline-none focus:border-[#6366f1] focus:ring-4 focus:ring-[#6366f1]/10"
+                  />
+                </label>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="mb-2 block text-xs font-bold text-[#343960]">
+                      Kata sandi baru
+                    </span>
+                    <input
+                      type={showPasswords ? "text" : "password"}
+                      autoComplete="new-password"
+                      required
+                      minLength={8}
+                      maxLength={100}
+                      value={newPassword}
+                      onChange={(event) => setNewPassword(event.target.value)}
+                      className="h-11 w-full rounded-xl border border-[#dfe4f0] bg-[#f8faff] px-3 text-sm text-[#252a54] outline-none focus:border-[#6366f1] focus:ring-4 focus:ring-[#6366f1]/10"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="mb-2 block text-xs font-bold text-[#343960]">
+                      Ulangi kata sandi baru
+                    </span>
+                    <input
+                      type={showPasswords ? "text" : "password"}
+                      autoComplete="new-password"
+                      required
+                      minLength={8}
+                      maxLength={100}
+                      value={confirmPassword}
+                      onChange={(event) => setConfirmPassword(event.target.value)}
+                      className="h-11 w-full rounded-xl border border-[#dfe4f0] bg-[#f8faff] px-3 text-sm text-[#252a54] outline-none focus:border-[#6366f1] focus:ring-4 focus:ring-[#6366f1]/10"
+                    />
+                  </label>
+                </div>
+
+                <div className="flex flex-col gap-3 border-t border-[#edf0f7] pt-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={closePasswordForm}
+                      disabled={passwordSaving}
+                      className="inline-flex h-10 items-center justify-center rounded-xl border border-[#e4e7f2] px-4 text-xs font-bold text-[#9299b2] transition hover:bg-[#f5f6ff] disabled:opacity-50"
+                    >
+                      Batal
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowPasswords((visible) => !visible)}
+                      className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#6262d8] hover:text-[#4f46e5]"
+                    >
+                      {showPasswords ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                      {showPasswords ? "Sembunyikan" : "Tampilkan"}
+                    </button>
+                    <Link
+                      href="/forgot-password"
+                      className="text-[11px] font-semibold text-[#9299b2] hover:text-[#6262d8]"
+                    >
+                      Lupa kata sandi?
+                    </Link>
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={passwordSaving}
+                    className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#075985] to-[#4f46e5] px-4 text-xs font-bold text-white transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {passwordSaving ? (
+                      <LoaderCircle className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <KeyRound className="h-3.5 w-3.5" />
+                    )}
+                    {passwordSaving ? "Menyimpan..." : "Simpan kata sandi"}
+                  </button>
+                </div>
+              </form>
+              )}
 
               <div className="flex items-start gap-3 py-4">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#f5f6fb] text-[#8590ad]">

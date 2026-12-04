@@ -19,13 +19,23 @@ import {
 import { useAuthStore } from "@/stores/authStore";
 import { Loading } from "@/components/shared/Loading";
 
-const NAV = [
-  { href: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
-  { href: "/admin/artists", label: "Artis", icon: Mic2 },
-  { href: "/admin/events", label: "Event", icon: Music2 },
-  { href: "/admin/orders", label: "Pesanan", icon: BarChart3 },
-  { href: "/admin/tickets", label: "Tiket", icon: Ticket },
-  { href: "/admin/users", label: "Pengguna", icon: Users },
+const NAV_GROUPS = [
+  {
+    label: "Ringkasan",
+    items: [
+      { href: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
+    ],
+  },
+  {
+    label: "Operasional",
+    items: [
+      { href: "/admin/artists", label: "Artis", icon: Mic2, exact: false },
+      { href: "/admin/events", label: "Event", icon: Music2, exact: false },
+      { href: "/admin/orders", label: "Pesanan", icon: BarChart3, exact: false },
+      { href: "/admin/tickets", label: "Tiket", icon: Ticket, exact: false },
+      { href: "/admin/users", label: "Pengguna", icon: Users, exact: false },
+    ],
+  },
 ];
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -64,33 +74,37 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
       {/* ── Sidebar ── */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex flex-col border-r border-[#e6e9f5] bg-white shadow-[8px_0_35px_rgba(76,91,160,0.06)] transition-all duration-300 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 flex flex-col border-r border-[#e7e9f4] bg-white shadow-[12px_0_40px_rgba(55,65,125,0.07)] transition-all duration-300 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
           collapsed ? "lg:w-[68px]" : "lg:w-60"
         } ${mobileOpen ? "w-72 translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
       >
         {/* Logo */}
         <div
-          className={`flex h-20 shrink-0 items-center border-b border-[#eef0f7] px-5 ${
+          className={`flex h-[88px] shrink-0 items-center border-b border-[#eef0f7] px-4 ${
             collapsed ? "justify-center" : "justify-between"
           }`}
         >
           {!collapsed && (
-            <Link href="/admin" className="flex items-center gap-2">
-              <Image src="/tixora1.png" alt="Tixora" width={96} height={48} className="h-7 w-auto" />
-              <span className="rounded-full bg-gradient-to-r from-[#4f46e5] to-[#8b5cf6] px-2.5 py-1 text-[9px] font-bold uppercase tracking-[0.18em] text-white">
-                Admin
+            <Link href="/admin" className="flex min-w-0 items-center gap-2.5 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7774ea]">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f2f1ff] ring-1 ring-inset ring-[#e6e5ff]">
+                <Image src="/tixora1.png" alt="" width={72} height={36} className="h-6 w-auto" />
+              </span>
+              <span className="min-w-0">
+                <span className="block truncate text-[15px] font-extrabold tracking-tight text-[#252a54]">Tixora</span>
+                <span className="mt-0.5 block text-[9px] font-bold uppercase tracking-[0.18em] text-[#9299b2]">Admin workspace</span>
               </span>
             </Link>
           )}
           {collapsed && (
-            <Link href="/admin">
-              <Image src="/tixora1.png" alt="Tixora" width={32} height={32} className="h-6 w-auto" />
+            <Link href="/admin" aria-label="Tixora admin" className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#4f46e5] to-[#8b5cf6] text-white shadow-[0_6px_14px_rgba(99,102,241,0.22)]">
+              <LayoutDashboard className="h-[18px] w-[18px]" />
             </Link>
           )}
           <button
             onClick={() => setCollapsed((v) => !v)}
-            className="hidden rounded-lg p-1.5 text-[#5a5448] transition hover:text-[#c9a85e] lg:block"
-            aria-label="Toggle sidebar"
+            className="hidden h-8 w-8 items-center justify-center rounded-lg border border-[#e9ebf5] bg-white text-[#9299b2] transition hover:border-[#d8d8fa] hover:bg-[#f7f7ff] hover:text-[#6262d8] lg:flex"
+            aria-label={collapsed ? "Perluas sidebar" : "Ciutkan sidebar"}
+            aria-expanded={!collapsed}
           >
             <ChevronLeft
               className={`h-4 w-4 transition-transform duration-300 ${collapsed ? "rotate-180" : ""}`}
@@ -98,42 +112,57 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           </button>
           <button
             onClick={() => setMobileOpen(false)}
-            className="rounded-lg p-1.5 text-[#5a5448] transition hover:text-[#c9a85e] lg:hidden"
+            className="rounded-lg p-2 text-[#9299b2] transition hover:bg-[#f5f6fb] hover:text-[#6262d8] lg:hidden"
+            aria-label="Tutup menu"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         {/* Nav */}
-        <nav className="flex-1 space-y-1.5 overflow-y-auto px-3 py-5">
-          {!collapsed && (
-            <p className="mb-3 px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-[#a1a8c4]">
-              Menu utama
-            </p>
-          )}
-          {NAV.map(({ href, label, icon: Icon, exact }) => {
-            const active = isActive(href, exact);
-            return (
-              <Link
-                key={href}
-                href={href}
-                onClick={() => setMobileOpen(false)}
-                className={`group relative flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold transition-all duration-200 ${
-                  active
-                    ? "bg-gradient-to-r from-[#eef2ff] to-[#f5f1ff] text-[#5650d8] shadow-[inset_3px_0_0_#6366f1]"
-                    : "text-[#7b829e] hover:bg-[#f7f8fc] hover:text-[#4f46e5]"
-                } ${collapsed ? "justify-center" : ""}`}
-              >
-                <Icon className={`h-[18px] w-[18px] shrink-0 ${active ? "text-[#6366f1]" : "text-[#a1a8c4] group-hover:text-[#6366f1]"}`} />
-                {!collapsed && <span className="truncate">{label}</span>}
-                {collapsed && (
-                  <span className="pointer-events-none absolute left-full ml-3 hidden whitespace-nowrap rounded-lg bg-[#252a54] px-2.5 py-1.5 text-xs font-medium text-white shadow-xl group-hover:block">
-                    {label}
-                  </span>
-                )}
-              </Link>
-            );
-          })}
+        <nav aria-label="Navigasi admin" className="flex-1 space-y-6 overflow-y-auto px-3 py-6">
+          {NAV_GROUPS.map(({ label: groupLabel, items }) => (
+            <div key={groupLabel}>
+              {!collapsed && (
+                <p className="mb-2 px-3 text-[9px] font-extrabold uppercase tracking-[0.2em] text-[#a1a8c4]">
+                  {groupLabel}
+                </p>
+              )}
+              <div className="space-y-1">
+                {items.map(({ href, label, icon: Icon, exact }) => {
+                  const active = isActive(href, exact);
+                  return (
+                    <Link
+                      key={href}
+                      href={href}
+                      onClick={() => setMobileOpen(false)}
+                      title={collapsed ? label : undefined}
+                      aria-current={active ? "page" : undefined}
+                      className={`group relative flex items-center gap-3 rounded-xl px-2.5 py-2.5 text-[13px] font-semibold transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7774ea] ${
+                        active
+                          ? "bg-[#f1f1ff] text-[#514bd1] shadow-[inset_3px_0_0_#6965e8]"
+                          : "text-[#777f9b] hover:bg-[#f7f8fc] hover:text-[#4f46e5]"
+                      } ${collapsed ? "justify-center px-0" : ""}`}
+                    >
+                      <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors ${
+                        active
+                          ? "bg-white text-[#6262d8] shadow-[0_2px_8px_rgba(73,78,160,0.1)]"
+                          : "text-[#9aa1b8] group-hover:bg-white group-hover:text-[#6262d8]"
+                      }`}>
+                        <Icon className="h-[17px] w-[17px]" />
+                      </span>
+                      {!collapsed && <span className="truncate">{label}</span>}
+                      {collapsed && (
+                        <span className="pointer-events-none absolute left-full z-50 ml-3 hidden whitespace-nowrap rounded-lg bg-[#252a54] px-2.5 py-1.5 text-xs font-medium text-white shadow-xl group-hover:block">
+                          {label}
+                        </span>
+                      )}
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </nav>
 
         {/* User + Logout */}
@@ -143,25 +172,27 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             onClick={() => setMobileOpen(false)}
             aria-current={pathname === "/admin/profile" ? "page" : undefined}
             aria-label={`Buka profil admin ${user.name}`}
-            className={`mb-2 flex items-center gap-2.5 rounded-xl px-3 py-2.5 transition-colors ${
+            title={collapsed ? user.name : undefined}
+            className={`mb-2 flex items-center gap-2.5 rounded-xl border px-2.5 py-2.5 transition-colors ${
               pathname === "/admin/profile"
-                ? "bg-[#f0f1ff] ring-1 ring-inset ring-[#dfe1fb]"
-                : "bg-[#f6f7fc] hover:bg-[#f0f1ff]"
+                ? "border-[#dfe1fb] bg-[#f1f1ff]"
+                : "border-[#eef0f7] bg-[#fafbff] hover:border-[#dfe1fb] hover:bg-[#f6f6ff]"
             } ${collapsed ? "justify-center" : ""}`}
           >
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#4f46e5] to-[#8b5cf6] text-xs font-bold text-white">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#4f46e5] to-[#8b5cf6] text-xs font-bold text-white shadow-[0_3px_10px_rgba(99,102,241,0.2)]">
               {user.name?.charAt(0).toUpperCase()}
             </div>
             {!collapsed && (
               <div className="min-w-0 flex-1">
                 <p className="truncate text-xs font-bold text-[#252a54]">{user.name}</p>
-                <p className="truncate text-[10px] text-[#969db5]">{user.email}</p>
+                <p className="mt-0.5 truncate text-[10px] text-[#9299b2]">{user.email}</p>
               </div>
             )}
           </Link>
           <button
             onClick={() => { logout(); router.replace("/"); }}
-            className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold text-[#969db5] transition-all hover:bg-red-50 hover:text-red-500 ${
+            title={collapsed ? "Keluar" : undefined}
+            className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold text-[#9299b2] transition-all hover:bg-rose-50 hover:text-rose-600 ${
               collapsed ? "justify-center" : ""
             }`}
           >

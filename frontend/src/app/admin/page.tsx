@@ -8,7 +8,6 @@ import {
   CalendarDays,
   CircleDollarSign,
   Clock3,
-  Mic2,
   RefreshCw,
   ShoppingBag,
   Ticket,
@@ -436,25 +435,6 @@ export default function AdminPage() {
         )}
       </section>
 
-      <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {[
-          { label: "Kelola artis", href: "/admin/artists", icon: Mic2 },
-          { label: "Kelola event", href: "/admin/events", icon: CalendarDays },
-          { label: "Kelola tiket", href: "/admin/tickets", icon: Ticket },
-          { label: "Lihat pengguna", href: "/admin/users", icon: Users },
-        ].map(({ label, href, icon: Icon }) => (
-          <Link
-            key={href}
-            href={href}
-            className="flex min-h-20 items-center gap-3 rounded-2xl border border-[#e7e9f4] bg-white px-3 py-3 shadow-[0_8px_28px_rgba(67,78,140,0.045)] transition hover:-translate-y-0.5 hover:border-[#cfd3f2] sm:px-4"
-          >
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#f2f1ff] text-[#6262d8]">
-              <Icon className="h-4 w-4" />
-            </span>
-            <span className="text-xs font-bold text-[#343960]">{label}</span>
-          </Link>
-        ))}
-      </div>
     </div>
   );
 }

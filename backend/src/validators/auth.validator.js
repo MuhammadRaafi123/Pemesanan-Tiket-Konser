@@ -90,6 +90,19 @@ export const updateProfileSchema = z.object({
   }),
 });
 
+export const changePasswordSchema = z.object({
+  body: z.object({
+    current_password: z
+      .string()
+      .min(1, "Kata sandi saat ini wajib diisi")
+      .max(100, "Kata sandi saat ini maksimal 100 karakter"),
+    new_password: z
+      .string()
+      .min(8, "Kata sandi baru minimal 8 karakter")
+      .max(100, "Kata sandi baru maksimal 100 karakter"),
+  }),
+});
+
 
 // =====================================================
 // FORGOT PASSWORD

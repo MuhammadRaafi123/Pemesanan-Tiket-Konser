@@ -5,6 +5,30 @@ import {
   errorResponse,
 } from "../utils/apiResponse.js";
 
+const saveEventWithPerformances = async (eventId, event, poster) => {
+  const { data, error } = await supabase.rpc(
+    "save_event_with_performances",
+    {
+      p_event_id: eventId,
+      p_title: event.title,
+      p_description: event.description,
+      p_location: event.location,
+      p_event_date: event.event_date,
+      p_status: event.status,
+      p_poster: poster,
+      p_performances: event.performances,
+    }
+  );
+
+  if (error) {
+    return { data: null, error };
+  }
+
+  return {
+    data: Array.isArray(data) ? data[0] : data,
+    error: null,
+  };
+};
 
 export const getEvents = async (
   req,
@@ -21,6 +45,26 @@ export const getEvents = async (
             id,
             name,
             photo
+          ),
+          performances:event_performances (
+            id,
+            artist_id,
+            start_time,
+            end_time,
+            sort_order,
+            artist:artists (
+              id,
+              name,
+              photo
+            )
+          ),
+          ticket_categories (
+            id,
+            category_name,
+            price,
+            quota,
+            remaining,
+            reserved
           )
         `)
         .order("event_date", {
@@ -61,12 +105,25 @@ export const getEventById = async (
             photo,
             description
           ),
+          performances:event_performances (
+            id,
+            artist_id,
+            start_time,
+            end_time,
+            sort_order,
+            artist:artists (
+              id,
+              name,
+              photo
+            )
+          ),
           ticket_categories (
             id,
             category_name,
             price,
             quota,
-            remaining
+            remaining,
+            reserved
           )
         `)
         .eq("id", id)
@@ -101,37 +158,21 @@ export const createEvent = async (
   next
 ) => {
   try {
-    const {
-      artist_id,
-      title,
-      description,
-      location,
-      event_date,
-    } = req.validated.body;
+    const poster = req.file
+      ? `/uploads/posters/${req.file.filename}`
+      : null;
 
-    let poster = null;
-
-    if (req.file) {
-      poster =
-        `/uploads/posters/${req.file.filename}`;
-    }
-
-    const { data, error } =
-      await supabase
-        .from("events")
-        .insert({
-          artist_id,
-          title,
-          description,
-          location,
-          event_date,
-          poster,
-        })
-        .select()
-        .single();
-
+    const { data, error } = await saveEventWithPerformances(
+      null,
+      req.validated.body,
+      poster
+    );
     if (error) {
       throw error;
+    }
+
+    if (!data) {
+      throw new Error("Event gagal dibuat.");
     }
 
     return successResponse(
@@ -153,56 +194,20 @@ export const updateEvent = async (
 ) => {
   try {
     const { id } = req.params;
+    const poster = req.file
+      ? `/uploads/posters/${req.file.filename}`
+      : null;
 
-    const {
-      artist_id,
-      title,
-      description,
-      location,
-      event_date,
-      status,
-    } = req.validated.body;
-
-    const updateData = {};
-
-    if (artist_id !== undefined) {
-      updateData.artist_id = artist_id;
-    }
-
-    if (title !== undefined) {
-      updateData.title = title;
-    }
-
-    if (description !== undefined) {
-      updateData.description = description;
-    }
-
-    if (location !== undefined) {
-      updateData.location = location;
-    }
-
-    if (event_date !== undefined) {
-      updateData.event_date = event_date;
-    }
-
-    if (status !== undefined) {
-      updateData.status = status;
-    }
-
-    if (req.file) {
-      updateData.poster =
-        `/uploads/posters/${req.file.filename}`;
-    }
-
-    const { data, error } =
-      await supabase
-        .from("events")
-        .update(updateData)
-        .eq("id", id)
-        .select()
-        .maybeSingle();
-
+    const { data, error } = await saveEventWithPerformances(
+      id,
+      req.validated.body,
+      poster
+    );
     if (error) {
+      if (error.code === "P0002") {
+        return errorResponse(res, "Event tidak ditemukan", 404);
+      }
+
       throw error;
     }
 

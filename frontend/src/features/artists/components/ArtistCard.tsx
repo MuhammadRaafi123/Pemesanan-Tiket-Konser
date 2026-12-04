@@ -4,7 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { ArrowUpRight, Mic2, Music, Radio } from "lucide-react";
 import type { Artist } from "../types";
-import { resolveMediaUrl } from "@/lib/media";
+import { isExternalImageUrl, resolveMediaUrl } from "@/lib/media";
 import { usePathname } from "next/navigation";
 
 interface ArtistCardProps {
@@ -22,6 +22,7 @@ export function ArtistCard({ artist }: ArtistCardProps) {
             src={resolveMediaUrl(artist.photo || "/globe.svg")}
             alt={artist.name}
             fill
+            unoptimized={isExternalImageUrl(artist.photo)}
             sizes="112px"
             className="object-cover transition-transform duration-500 group-hover:scale-105"
           />

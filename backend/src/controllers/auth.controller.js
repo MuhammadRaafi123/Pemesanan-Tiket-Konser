@@ -3,6 +3,7 @@ import {
   loginUser,
   getUserById,
   updateUserProfile,
+  changePasswordUser,
   forgotPasswordUser,
   resetPasswordUser,
 } from "../services/auth.service.js";
@@ -125,6 +126,24 @@ export const updateProfile = async (req, res, next) => {
       res,
       "Profil berhasil diperbarui",
       user
+    );
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const changePassword = async (req, res, next) => {
+  try {
+    const { current_password, new_password } = req.validated.body;
+
+    await changePasswordUser(req.user.id, {
+      current_password,
+      new_password,
+    });
+
+    return successResponse(
+      res,
+      "Kata sandi berhasil diubah."
     );
   } catch (error) {
     next(error);

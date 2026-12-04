@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowDown, ArrowRight, CalendarDays, Check, ChevronDown, Clock, MapPin, Music2, Search, Star } from "lucide-react";
+import { ArrowDown, ArrowRight, CalendarDays, Check, ChevronDown, Clock, MapPin, Music2, Search, Star, X } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { MobileNav } from "@/components/layout/MobileNav";
@@ -138,8 +138,24 @@ export default function LandingPage() {
   const visibleEvents = events.filter((item) => {
     const genreMatch = selectedGenre === "all" || matchesGenre(item, selectedGenre);
     const cityMatch = selectedCity === "all" || `${item.location || ""} ${item.venue || ""}`.toLowerCase().includes(selectedCity.toLowerCase());
-    const searchable = `${item.title} ${item.artist_names?.join(" ") || ""} ${item.artists_list?.map((artist) => artist.name).join(" ") || ""} ${item.artists?.name || ""} ${item.genre || ""}`.toLowerCase();
-    return genreMatch && cityMatch && searchable.includes(eventSearch.trim().toLowerCase());
+    const searchable = [
+      item.title,
+      ...(item.artist_names || []),
+      ...(item.artists_list?.map((artist) => `${artist.name} ${artist.genre || ""}`) || []),
+      ...(item.performances?.map((performance) => performance.artist?.name || "") || []),
+      item.artists?.name,
+      item.genre,
+      item.location,
+      item.location_detail?.city,
+      item.location_detail?.province,
+      item.location_detail?.name,
+      item.location_detail?.short_name,
+      item.location_detail?.address,
+      item.venue,
+    ].filter(Boolean).join(" ").toLocaleLowerCase("id");
+    const searchTerms = eventSearch.trim().toLocaleLowerCase("id").split(/\s+/).filter(Boolean);
+    const searchMatch = searchTerms.every((term) => searchable.includes(term));
+    return genreMatch && cityMatch && searchMatch;
   });
   const selectGenre = (genre: string) => {
     setSelectedGenre(genre);
@@ -212,6 +228,18 @@ export default function LandingPage() {
             <div><p className="text-xs font-bold uppercase tracking-[.24em] text-violet-700">Konser pilihan</p><h2 className="mt-2 text-3xl font-black sm:text-4xl">{selectedGenre === "all" ? "Event konser" : `Konser ${GENRES.find((genre) => genre.value === selectedGenre)?.label}`}</h2><p className="mt-2 text-sm text-[#656078]">Pilih event dan amankan tiketmu.</p></div>
             <div className="flex items-center gap-3"><button type="button" onClick={() => setSelectedGenre("all")} className={`rounded-full px-3.5 py-2 text-xs font-bold transition ${selectedGenre === "all" ? "bg-violet-100 text-violet-800" : "border border-[#ddd4e9] bg-white text-[#777087] hover:border-violet-300 hover:text-violet-800"}`}>Semua genre</button><Link href="/events" className="inline-flex items-center gap-2 text-sm font-bold text-violet-800 transition hover:text-violet-600">Lihat semua <ArrowRight className="h-4 w-4"/></Link></div>
           </div>
+          <label className="mb-6 flex min-h-12 max-w-2xl items-center gap-3 rounded-xl border border-[#e4deec] bg-[#f8f6fb] px-3.5 transition focus-within:border-violet-600 focus-within:ring-4 focus-within:ring-violet-600/15">
+            <Search className="h-4 w-4 shrink-0 text-violet-700" />
+            <span className="sr-only">Cari nama konser, artis, kota, atau venue</span>
+            <input
+              type="search"
+              value={eventSearch}
+              onChange={(inputEvent) => setEventSearch(inputEvent.target.value)}
+              placeholder="Cari nama konser, artis, kota, atau venue..."
+              className="min-w-0 flex-1 bg-transparent text-xs font-medium text-[#171329] outline-none placeholder:text-[#9691a1]"
+            />
+            {eventSearch ? <button type="button" aria-label="Hapus pencarian" onClick={() => setEventSearch("")}><X className="h-4 w-4 text-[#898396]" /></button> : null}
+          </label>
           {visibleEvents.length ? <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {visibleEvents.slice(0, 8).map((item) => {
               const price = getLowestPrice(item);
@@ -221,7 +249,9 @@ export default function LandingPage() {
                 <div className="flex flex-1 flex-col p-4"><div className="flex items-center gap-2 text-xs text-[#625d73]"><CalendarDays className="h-3.5 w-3.5 shrink-0 text-violet-700"/><span>{formatEventDate(item.event_date, { day: "numeric", month: "short", year: "numeric" })}</span></div><p className="mt-2 flex items-center gap-2 text-xs text-[#625d73]"><MapPin className="h-3.5 w-3.5 shrink-0 text-violet-700"/><span className="truncate">{item.venue || item.location}</span></p><p className="mt-2 flex items-center gap-2 text-xs text-[#625d73]"><Clock className="h-3.5 w-3.5 shrink-0 text-violet-700"/><span>Mulai {item.start_time || formatEventTime(item.event_date)} WIB</span></p><div className="mt-auto flex items-end justify-between gap-3 border-t border-[#eee8f4] pt-3 mt-4"><div><p className="text-[9px] font-bold uppercase tracking-[.14em] text-[#777087]">Harga mulai</p><p className="mt-0.5 text-sm font-extrabold text-[#071653]">{price == null ? "Cek detail" : formatCurrency(price)}</p></div>{item.genre ? <span className="rounded-lg border border-[#e4d9f0] bg-[#f2ebfa] px-2.5 py-1.5 text-[9px] font-bold text-[#624589]">{item.genre}</span> : null}</div></div>
               </Link>;
             })}
-          </div> : <p className="rounded-2xl border border-dashed border-[#d6cde1] bg-white p-8 text-center text-sm text-[#777083]">Belum ada konser untuk genre ini.</p>}
+          </div> : <p className="rounded-2xl border border-dashed border-[#d6cde1] bg-white p-8 text-center text-sm text-[#777083]">
+            {eventSearch.trim() ? `Tidak ada event yang cocok dengan “${eventSearch.trim()}”. Coba kata kunci lain.` : "Belum ada konser untuk genre ini."}
+          </p>}
         </div>
       </section>
 

@@ -57,6 +57,13 @@ export const updateProfile = async (payload: {
   return response.data.data;
 };
 
+export const changePassword = async (payload: {
+  current_password: string;
+  new_password: string;
+}): Promise<void> => {
+  await api.patch("/auth/change-password", payload);
+};
+
 // =====================================================
 // FORGOT PASSWORD
 // =====================================================

@@ -204,7 +204,15 @@ export default function AdminArtistsPage() {
               </div>
               <div>
                 <label className="mb-2 block text-xs font-bold text-[#555d82]">Foto artis</label>
-                <input type="file" accept="image/*" onChange={(event) => setPhoto(event.target.files?.[0] ?? null)} className="block w-full rounded-xl border border-[#e3e6f1] bg-[#fbfcff] p-2 text-xs text-[#9299b2] file:mr-3 file:rounded-lg file:border-0 file:bg-[#f2f1ff] file:px-3 file:py-2 file:text-xs file:font-bold file:text-[#6262d8]" />
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={(event) => setPhoto(event.target.files?.[0] ?? null)}
+                  className="block w-full rounded-xl border border-[#e3e6f1] bg-[#fbfcff] p-2 text-xs text-[#9299b2] file:mr-3 file:rounded-lg file:border-0 file:bg-[#f2f1ff] file:px-3 file:py-2 file:text-xs file:font-bold file:text-[#6262d8]"
+                />
+                <p className="mt-1.5 text-[11px] text-[#9299b2]">
+                  JPG, PNG, atau WEBP, maksimal 5 MB.
+                </p>
               </div>
               <div className="flex justify-end gap-2 border-t border-[#edf0f7] pt-4">
                 <button type="button" onClick={() => setDialogOpen(false)} className="h-10 rounded-xl border border-[#e4e7f2] px-4 text-xs font-bold text-[#9299b2]">Batal</button>

@@ -215,6 +215,59 @@ export const updateUserProfile = async (userId, { name, phone }) => {
   return user;
 };
 
+export const changePasswordUser = async (
+  userId,
+  { current_password, new_password }
+) => {
+  const { data: user, error: findError } = await supabase
+    .from("users")
+    .select("id, password")
+    .eq("id", userId)
+    .maybeSingle();
+
+  if (findError) {
+    throw findError;
+  }
+
+  if (!user) {
+    const error = new Error("Akun tidak ditemukan.");
+    error.statusCode = 404;
+    throw error;
+  }
+
+  const currentPasswordMatches = await bcrypt.compare(
+    current_password,
+    user.password
+  );
+
+  if (!currentPasswordMatches) {
+    const error = new Error("Kata sandi saat ini tidak sesuai.");
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const newPasswordMatches = await bcrypt.compare(
+    new_password,
+    user.password
+  );
+
+  if (newPasswordMatches) {
+    const error = new Error("Kata sandi baru harus berbeda dari kata sandi saat ini.");
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const hashedPassword = await bcrypt.hash(new_password, 10);
+  const { error: updateError } = await supabase
+    .from("users")
+    .update({ password: hashedPassword })
+    .eq("id", userId);
+
+  if (updateError) {
+    throw updateError;
+  }
+};
+
 
 // =====================================================
 // FORGOT PASSWORD

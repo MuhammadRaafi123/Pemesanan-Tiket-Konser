@@ -1,5 +1,6 @@
-import os from "node:os";
+import crypto from "node:crypto";
 import jwt from "jsonwebtoken";
+import os from "node:os";
 import supabase from "../config/supabase.js";
 
 import {
@@ -7,15 +8,149 @@ import {
   errorResponse,
 } from "../utils/apiResponse.js";
 
-import {
-  generateQRCode,
-} from "../utils/generateQRCode.js";
+import { generateQRCode } from "../utils/generateQRCode.js";
 
-const LOCAL_PAYMENT_METHODS = new Set([
-  "BCA", "BRI", "BNI", "MANDIRI", "CIMB", "PERMATA",
-  "BCA_VA", "BRI_VA", "BNI_VA", "MANDIRI_VA", "PERMATA_VA",
-  "GOPAY", "DANA", "OVO", "SHOPEEPAY", "LINKAJA", "QRIS",
-]);
+const midtransConfig = () => {
+  const serverKey = process.env.MIDTRANS_SERVER_KEY;
+  if (!serverKey) throw new Error("MIDTRANS_SERVER_KEY belum dikonfigurasi");
+  const production = process.env.MIDTRANS_IS_PRODUCTION === "true";
+  if (!production && !serverKey.startsWith("SB-Mid-server-")) {
+    const error = new Error("MIDTRANS_SERVER_KEY bukan Server Key Sandbox. Ambil Server Key Sandbox di Midtrans Dashboard > Settings > Access Keys.");
+    error.statusCode = 503;
+    throw error;
+  }
+  return {
+    serverKey,
+    snapBaseUrl: production ? "https://app.midtrans.com" : "https://app.sandbox.midtrans.com",
+    coreApiBaseUrl: production ? "https://api.midtrans.com" : "https://api.sandbox.midtrans.com",
+  };
+};
+
+export const createMidtransPayment = async (req, res, next) => {
+  try {
+    const { data: order, error } = await supabase.from("orders")
+      .select("id,user_id,order_code,total,status,expires_at,users:users!fk_order_user(name,email,phone),order_items(qty,subtotal,ticket_categories(category_name,price))")
+      .eq("id", req.params.orderId).maybeSingle();
+    if (error) throw error;
+    if (!order) return errorResponse(res, "Order tidak ditemukan", 404);
+    if (String(order.user_id) !== String(req.user.id)) return errorResponse(res, "Anda tidak memiliki akses", 403);
+    if (order.status !== "pending" || (order.expires_at && new Date(order.expires_at) <= new Date())) return errorResponse(res, "Pesanan sudah tidak dapat dibayar", 400);
+
+    const { data: existing, error: existingError } = await supabase.from("payments").select("id,status,transaction_reference").eq("order_id", order.id).maybeSingle();
+    if (existingError) throw existingError;
+    if (existing && existing.status !== "pending") return errorResponse(res, "Pembayaran pesanan ini sudah diproses", 409);
+    if (existing?.transaction_reference) {
+      const { snapBaseUrl, coreApiBaseUrl, serverKey } = midtransConfig();
+      const check = await fetch(`${coreApiBaseUrl}/v2/${encodeURIComponent(existing.transaction_reference)}/status`, { headers: { Authorization: `Basic ${Buffer.from(`${serverKey}:`).toString("base64")}` } });
+      const transaction = await check.json();
+      if (check.ok && ["pending", "capture", "settlement"].includes(transaction.transaction_status)) {
+        const snap = await fetch(`${snapBaseUrl}/snap/v1/transactions/${encodeURIComponent(existing.transaction_reference)}/token`, { method: "POST", headers: { Authorization: `Basic ${Buffer.from(`${serverKey}:`).toString("base64")}`, "Content-Type": "application/json" } });
+        const snapData = await snap.json();
+        if (snap.ok && snapData.token) return successResponse(res, "Checkout Midtrans siap", { token: snapData.token, redirect_url: `${process.env.MIDTRANS_IS_PRODUCTION === "true" ? "https://app.midtrans.com" : "https://app.sandbox.midtrans.com"}/snap/v2/vtweb/${snapData.token}` });
+      }
+    }
+    const { serverKey, snapBaseUrl } = midtransConfig();
+    const response = await fetch(`${snapBaseUrl}/snap/v1/transactions`, {
+      method: "POST",
+      headers: { Authorization: `Basic ${Buffer.from(`${serverKey}:`).toString("base64")}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        transaction_details: { order_id: order.order_code, gross_amount: Math.round(Number(order.total)) },
+        // Use each persisted line subtotal as one quantity-one line so item totals
+        // always exactly match the order total required by Snap.
+        item_details: (order.order_items || []).map((item, index) => ({ id: `${order.order_code}-${index + 1}`, price: Math.round(Number(item.subtotal)), quantity: 1, name: `${String(item.ticket_categories?.category_name || "Tiket konser").slice(0, 35)} (${item.qty} tiket)`.slice(0, 50) })),
+        customer_details: { first_name: String(order.users?.name || "Pelanggan").slice(0, 50), email: order.users?.email || req.user.email, phone: order.users?.phone || undefined },
+        callbacks: { finish: `${process.env.FRONTEND_URL || "http://localhost:3000"}/payments/${order.id}` },
+        ...(order.expires_at ? { expiry: { start_time: new Date().toISOString().replace("T", " ").slice(0, 19) + "+0000", unit: "minute", duration: Math.max(1, Math.ceil((new Date(order.expires_at) - Date.now()) / 60000)) } } : {}),
+      }),
+    });
+    const snap = await response.json();
+    if (!response.ok || !snap.token) {
+      const error = new Error(snap.error_messages?.join(", ") || `Midtrans menolak transaksi (HTTP ${response.status})`);
+      error.statusCode = response.status >= 400 && response.status < 500 ? 400 : 502;
+      throw error;
+    }
+    if (existing) {
+      const { error: updateError } = await supabase.from("payments").update({ transaction_reference: order.order_code, payment_method: "midtrans_snap" }).eq("id", existing.id);
+      if (updateError) throw updateError;
+    } else {
+      const { error: insertError } = await supabase.from("payments").insert({ order_id: order.id, payment_method: "midtrans_snap", transaction_reference: order.order_code, status: "pending" });
+      if (insertError) throw insertError;
+    }
+    return successResponse(res, "Checkout Midtrans siap", { token: snap.token, redirect_url: snap.redirect_url });
+  } catch (error) { next(error); }
+};
+
+const syncMidtransOrderStatus = async (order) => {
+  const { serverKey, coreApiBaseUrl } = midtransConfig();
+  const response = await fetch(`${coreApiBaseUrl}/v2/${encodeURIComponent(order.order_code)}/status`, {
+    headers: { Authorization: `Basic ${Buffer.from(`${serverKey}:`).toString("base64")}` },
+  });
+  const transaction = await response.json();
+  if (!response.ok) throw new Error(transaction.status_message || "Status pembayaran belum bisa diperiksa di Midtrans");
+  if (transaction.order_id !== order.order_code || Number(transaction.gross_amount) !== Math.round(Number(order.total))) {
+    const error = new Error("Detail transaksi Midtrans tidak cocok dengan pesanan.");
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const { data: payment, error: paymentError } = await supabase.from("payments")
+    .select("id,status").eq("order_id", order.id).eq("transaction_reference", order.order_code).maybeSingle();
+  if (paymentError) throw paymentError;
+  if (!payment) {
+    const error = new Error("Data pembayaran Midtrans belum ditemukan.");
+    error.statusCode = 404;
+    throw error;
+  }
+
+  if (["capture", "settlement"].includes(transaction.transaction_status) && transaction.status_code === "200" && payment.status === "pending") {
+    const qrCode = await generateQRCode({ order_id: order.id, order_code: order.order_code, user_id: order.user_id });
+    const { error } = await supabase.rpc("verify_payment_transaction", {
+      p_payment_id: payment.id, p_status: "approved", p_verified_by: null, p_rejection_reason: null, p_qr_code: qrCode,
+    });
+    if (error) throw error;
+  } else if (["deny", "cancel", "expire", "failure"].includes(transaction.transaction_status) && payment.status === "pending") {
+    const { error } = await supabase.rpc("verify_payment_transaction", {
+      p_payment_id: payment.id, p_status: "rejected", p_verified_by: null,
+      p_rejection_reason: `Midtrans: ${transaction.transaction_status}`, p_qr_code: null,
+    });
+    if (error) throw error;
+  }
+  return { transaction_status: transaction.transaction_status, payment_status: payment.status };
+};
+
+export const syncMidtransPayment = async (req, res, next) => {
+  try {
+    const { data: order, error } = await supabase.from("orders")
+      .select("id,user_id,order_code,total,status,expires_at")
+      .eq("id", req.params.orderId).maybeSingle();
+    if (error) throw error;
+    if (!order) return errorResponse(res, "Order tidak ditemukan", 404);
+    if (String(order.user_id) !== String(req.user.id)) return errorResponse(res, "Anda tidak memiliki akses", 403);
+    const status = await syncMidtransOrderStatus(order);
+    return successResponse(res, "Status pembayaran diperbarui", status);
+  } catch (error) { next(error); }
+};
+
+export const midtransNotification = async (req, res, next) => {
+  try {
+    const notification = req.body;
+    const { serverKey, coreApiBaseUrl } = midtransConfig();
+    const signatureSecret = process.env.MIDTRANS_SIGNATURE_KEY;
+    if (!signatureSecret) return res.status(503).json({ message: "MIDTRANS_SIGNATURE_KEY belum dikonfigurasi" });
+    const expected = crypto.createHash("sha512").update(`${notification.order_id}${notification.status_code}${notification.gross_amount}${signatureSecret}`).digest("hex");
+    const receivedSignature = String(notification.signature_key || "");
+    if (!/^[a-f\d]{128}$/i.test(receivedSignature) || !crypto.timingSafeEqual(Buffer.from(expected, "hex"), Buffer.from(receivedSignature, "hex"))) return res.status(401).json({ message: "Signature tidak valid" });
+    const statusResponse = await fetch(`${coreApiBaseUrl}/v2/${encodeURIComponent(notification.order_id)}/status`, { headers: { Authorization: `Basic ${Buffer.from(`${serverKey}:`).toString("base64")}` } });
+    const transaction = await statusResponse.json();
+    if (!statusResponse.ok) throw new Error("Gagal memverifikasi status transaksi Midtrans");
+    if (transaction.order_id !== notification.order_id || Number(transaction.gross_amount) !== Number(notification.gross_amount)) return res.status(400).json({ message: "Data transaksi tidak cocok" });
+    const { data: payment, error } = await supabase.from("payments").select("id,order_id,status,orders(id,user_id,order_code,total,status,expires_at)").eq("transaction_reference", notification.order_id).maybeSingle();
+    if (error) throw error;
+    if (!payment) return res.status(404).json({ message: "Pembayaran tidak ditemukan" });
+    await syncMidtransOrderStatus(payment.orders);
+    return res.status(200).json({ message: "Notification processed" });
+  } catch (error) { next(error); }
+};
 
 const getLanAddress = () => {
   const interfaces = os.networkInterfaces();

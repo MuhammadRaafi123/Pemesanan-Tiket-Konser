@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { AlertCircle, CheckCircle2, Eye, EyeOff, KeyRound, LockKeyhole, ShieldCheck } from "lucide-react";
+import { AlertCircle, Eye, EyeOff, KeyRound, LockKeyhole, ShieldCheck } from "lucide-react";
 import {
   resetPasswordSchema,
   type ResetPasswordFormValues,
@@ -18,14 +19,13 @@ interface ResetPasswordFormProps {
 
 export default function ResetPasswordForm({ token }: ResetPasswordFormProps) {
   const [serverError, setServerError] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
+  const router = useRouter();
 
   const {
     register,
     handleSubmit,
     formState: { errors, isSubmitting },
-    reset,
   } = useForm<ResetPasswordFormValues>({
     resolver: zodResolver(resetPasswordSchema),
     defaultValues: { newPassword: "", confirmPassword: "" },
@@ -33,12 +33,10 @@ export default function ResetPasswordForm({ token }: ResetPasswordFormProps) {
 
   const onSubmit = async (values: ResetPasswordFormValues) => {
     setServerError(null);
-    setSuccessMessage(null);
 
     try {
       await resetPassword(token as string, values.newPassword);
-      setSuccessMessage("Password berhasil diubah. Sekarang kamu bisa masuk menggunakan password barumu.");
-      reset();
+      router.replace("/login");
     } catch (error: unknown) {
       setServerError(
         getApiErrorMessage(error, "Tautan pemulihan tidak valid atau sudah kedaluwarsa. Minta tautan baru untuk melanjutkan."),
@@ -85,26 +83,7 @@ export default function ResetPasswordForm({ token }: ResetPasswordFormProps) {
         </div>
       ) : null}
 
-      {successMessage ? (
-        <div
-          role="status"
-          className="flex items-start gap-3 rounded-lg border border-emerald-600/20 bg-emerald-50 px-4 py-3 text-sm leading-6 text-emerald-700"
-        >
-          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>{successMessage}</span>
-        </div>
-      ) : null}
-
-      {successMessage ? (
-        <Link
-          href="/login"
-          className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#6264b5] via-[#7779c9] to-[#6264b5] px-6 text-sm font-bold text-[#fffdf2] shadow-lg shadow-[#6264b5]/30 transition-all hover:-translate-y-0.5 hover:shadow-xl hover:shadow-[#6264b5]/40"
-        >
-          Masuk sekarang
-        </Link>
-      ) : (
-        <>
-          {/* New password */}
+      {/* New password */}
           <div className="space-y-2">
             <label htmlFor="newPassword" className="block text-sm font-semibold text-[#071653]">
               Password baru
@@ -179,8 +158,6 @@ export default function ResetPasswordForm({ token }: ResetPasswordFormProps) {
           >
             Kembali ke halaman login
           </Link>
-        </>
-      )}
     </form>
   );
 }

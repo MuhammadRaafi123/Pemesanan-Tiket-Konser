@@ -16,7 +16,7 @@ import { useToast } from "@/components/shared/ToastProvider";
 import { getApiErrorMessage } from "@/lib/apiError";
 import { formatCurrency, formatEventDate } from "@/lib/format";
 import { resolveMediaUrl } from "@/lib/media";
-import { fetchAdminOrders, type AdminOrder } from "@/features/orders/adminApi";
+import { fetchAdminOrders, getAdminOrderPayment, type AdminOrder } from "@/features/orders/adminApi";
 import type { ApiResponse } from "@/types/api";
 import { adminQueryDefaults, adminQueryKeys } from "@/features/admin/queries";
 
@@ -53,6 +53,7 @@ export default function AdminOrdersPage() {
     ...adminQueryDefaults,
     queryKey: adminQueryKeys.orders,
     queryFn: fetchAdminOrders,
+    refetchInterval: 3000,
   });
   const orders = useMemo(() => ordersQuery.data ?? [], [ordersQuery.data]);
   const loading = ordersQuery.isPending;
@@ -89,9 +90,7 @@ export default function AdminOrdersPage() {
     decision: "approved" | "rejected",
   ) => {
     let rejectionReason: string | undefined;
-    if (decision === "approved") {
-      if (!window.confirm(`Setujui pembayaran untuk pesanan ${order.order_code}?`)) return;
-    } else {
+    if (decision === "rejected") {
       const reason = window.prompt("Masukkan alasan penolakan pembayaran:");
       if (reason === null) return;
       rejectionReason = reason.trim();
@@ -133,7 +132,7 @@ export default function AdminOrdersPage() {
   );
 
   const renderPaymentActions = (order: AdminOrder) => {
-    const payment = order.payments?.[0];
+    const payment = getAdminOrderPayment(order);
     if (order.status !== "pending" || payment?.status !== "pending") return null;
     const isUpdating = updatingId === order.id;
     return (
@@ -179,15 +178,7 @@ export default function AdminOrdersPage() {
               Pantau transaksi dan verifikasi bukti pembayaran pelanggan.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => void ordersQuery.refetch()}
-            disabled={ordersQuery.isFetching}
-            className="inline-flex h-10 items-center gap-2 self-start rounded-xl border border-[rgba(201,168,94,0.2)] bg-white/[0.03] px-3.5 text-xs font-semibold text-[#c9a85e] transition hover:bg-[#c9a85e]/10 disabled:opacity-50 sm:self-auto"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${ordersQuery.isFetching ? "animate-spin" : ""}`} />
-            Muat ulang
-          </button>
+          <button type="button" onClick={() => void ordersQuery.refetch()} disabled={ordersQuery.isFetching} className="inline-flex h-10 items-center gap-2 self-start rounded-xl border border-[rgba(201,168,94,0.2)] bg-white/[0.03] px-3.5 text-xs font-semibold text-[#c9a85e] transition hover:bg-[#c9a85e]/10 disabled:opacity-50 sm:self-auto"><RefreshCw className={`h-3.5 w-3.5 ${ordersQuery.isFetching ? "animate-spin" : ""}`} />Muat ulang</button>
         </header>
 
         <section className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -283,7 +274,7 @@ export default function AdminOrdersPage() {
                   <tbody className="divide-y divide-white/[0.05]">
                     {filteredOrders.map((order) => {
                       const status = ORDER_STATUS[order.status];
-                      const payment = order.payments?.[0];
+                      const payment = getAdminOrderPayment(order);
                       return (
                         <tr key={order.id} className="align-top transition hover:bg-white/[0.02]">
                           <td className="px-5 py-4">
@@ -353,7 +344,7 @@ export default function AdminOrdersPage() {
               <div className="divide-y divide-white/[0.06] xl:hidden">
                 {filteredOrders.map((order) => {
                   const status = ORDER_STATUS[order.status];
-                  const payment = order.payments?.[0];
+                  const payment = getAdminOrderPayment(order);
                   return (
                     <article key={order.id} className="p-4 sm:p-5">
                       <div className="flex flex-wrap items-start justify-between gap-2">

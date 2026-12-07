@@ -9,6 +9,9 @@ export interface User {
   phone?: string | null;
   role: UserRole;
   created_at?: string;
+  favorite_genre?: string | null;
+  tickets_count?: number;
+  orders_count?: number;
 }
 
 export interface LoginPayload {

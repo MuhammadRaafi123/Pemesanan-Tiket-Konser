@@ -4,6 +4,7 @@ import {
 } from "../utils/apiResponse.js";
 
 import supabase from "../config/supabase.js";
+import { getEventSaleStart } from "../utils/eventSchedule.js";
 
 import {
   DEMO_TICKET_CATEGORY_ID_OFFSET,
@@ -84,7 +85,7 @@ const attachLiveInventory = async (events) => {
     const minimumPrice = availableTickets.length > 0
       ? Math.min(...availableTickets.map((category) => category.price))
       : 0;
-    const hasStarted = new Date(item.event_date).getTime() <= Date.now();
+    const hasStarted = getEventSaleStart(item) <= Date.now();
 
     return {
       ...item,

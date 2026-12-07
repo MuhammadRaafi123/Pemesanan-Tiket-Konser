@@ -11,6 +11,7 @@ import { getApiErrorMessage } from "@/lib/apiError";
 
 export default function ForgotPasswordForm() {
   const [serverError, setServerError] = useState<string | null>(null);
+  const [success, setSuccess] = useState(false);
 
   const {
     register,
@@ -23,10 +24,11 @@ export default function ForgotPasswordForm() {
 
   const onSubmit = async (values: ForgotPasswordFormValues) => {
     setServerError(null);
+    setSuccess(false);
 
     try {
       await forgotPassword(values.email);
-      window.location.assign("https://resend.com/emails");
+      setSuccess(true);
     } catch (error: unknown) {
       setServerError(getApiErrorMessage(error, "Terjadi kesalahan. Silakan coba lagi."));
     }
@@ -41,6 +43,11 @@ export default function ForgotPasswordForm() {
         >
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{serverError}</span>
+        </div>
+      ) : null}
+      {success ? (
+        <div role="status" className="rounded-lg border border-green-600/20 bg-green-50 px-4 py-3 text-sm leading-6 text-green-700">
+          Jika email terdaftar, tautan reset password telah dikirim. Periksa kotak masuk atau folder spam.
         </div>
       ) : null}
 

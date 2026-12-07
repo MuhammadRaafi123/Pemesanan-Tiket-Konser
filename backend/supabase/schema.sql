@@ -18,6 +18,8 @@ CREATE TABLE users (
 
     phone VARCHAR(30),
 
+    favorite_genre VARCHAR(100),
+
     role VARCHAR(20) NOT NULL DEFAULT 'customer'
         CHECK (role IN ('admin', 'customer')),
 
@@ -503,6 +505,8 @@ CREATE OR REPLACE FUNCTION save_event_with_performances(
 )
 RETURNS SETOF events
 LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
 AS $$
 DECLARE
     v_artist_id BIGINT;
@@ -606,3 +610,10 @@ BEGIN
     RETURN NEXT v_event;
 END;
 $$;
+
+REVOKE ALL ON FUNCTION save_event_with_performances(
+    BIGINT, TEXT, TEXT, TEXT, TIMESTAMPTZ, VARCHAR, TEXT, JSONB
+) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION save_event_with_performances(
+    BIGINT, TEXT, TEXT, TEXT, TIMESTAMPTZ, VARCHAR, TEXT, JSONB
+) TO service_role;

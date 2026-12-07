@@ -52,6 +52,8 @@ export const getProfile = async (): Promise<User> => {
 export const updateProfile = async (payload: {
   name: string;
   phone?: string;
+  email?: string;
+  favorite_genre?: string;
 }): Promise<User> => {
   const response = await api.patch<ApiResponse<User>>("/auth/profile", payload);
   return response.data.data;

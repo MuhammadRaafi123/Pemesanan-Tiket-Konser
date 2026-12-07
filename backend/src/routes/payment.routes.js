@@ -4,9 +4,9 @@ import {
   createPayment,
   getPaymentByOrderId,
   verifyPayment,
-  getLocalPaymentPreview,
-  getLocalPaymentQr,
-  simulateLocalPayment,
+  createMidtransPayment,
+  syncMidtransPayment,
+  midtransNotification,
 } from "../controllers/payment.controller.js";
 
 import {
@@ -28,14 +28,13 @@ import {
 import {
   createPaymentSchema,
   verifyPaymentSchema,
-  localPaymentSimulationSchema,
 } from "../validators/payment.validator.js";
 
 const router = express.Router();
 
-router.get("/local-simulation/preview", getLocalPaymentPreview);
-router.get("/local-simulation/:orderId/qr", authenticate, getLocalPaymentQr);
-router.post("/local-simulation/confirm", validate(localPaymentSimulationSchema), simulateLocalPayment);
+router.post("/midtrans/notification", midtransNotification);
+router.post("/midtrans/:orderId/sync", authenticate, syncMidtransPayment);
+router.post("/midtrans/:orderId", authenticate, createMidtransPayment);
 
 
 // CREATE PAYMENT

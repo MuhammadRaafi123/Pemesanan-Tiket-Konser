@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import Script from "next/script";
 import {
   ArrowLeft,
   ArrowRight,
@@ -11,8 +11,6 @@ import {
   Clock3,
   Loader2,
   MapPin,
-  PencilLine,
-  QrCode,
   ShieldCheck,
   Ticket,
 } from "lucide-react";
@@ -20,9 +18,7 @@ import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { MobileNav } from "@/components/layout/MobileNav";
 import { fetchOrderById } from "@/features/orders/api";
-import { fetchLocalPaymentQr, LOCAL_PAYMENT_METHODS } from "@/features/payments/api";
-import { PaymentMethodSelector } from "@/features/payments/components/PaymentMethodSelector";
-import { ManualPaymentForm } from "@/features/payments/components/ManualPaymentForm";
+import { createMidtransCheckout, syncMidtransPayment } from "@/features/payments/api";
 import { isOrderExpired, type Order } from "@/features/orders/types";
 import { formatCurrency } from "@/lib/format";
 import { getApiErrorMessage } from "@/lib/apiError";
@@ -32,16 +28,12 @@ export default function PaymentPage() {
   const params = useParams();
   const orderId = String(params.orderId ?? "");
   const { error } = useToast();
-  const [paymentType, setPaymentType] = useState<"qr" | "manual">("qr");
   const [order, setOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState(Boolean(params.orderId));
-  const [selectedMethod, setSelectedMethod] = useState("QRIS");
-  const [simulationReady, setSimulationReady] = useState(false);
-  const [paymentQr, setPaymentQr] = useState<string | null>(null);
-  const [scanUrl, setScanUrl] = useState<string | null>(null);
-  const [preparingQr, setPreparingQr] = useState(false);
+  const [preparingCheckout, setPreparingCheckout] = useState(false);
   const currentOrderId = order?.id;
   const currentOrderStatus = order?.status;
+  const currentPaymentMethod = order?.payment?.payment_method;
 
   useEffect(() => {
     if (!orderId) return;
@@ -60,36 +52,43 @@ export default function PaymentPage() {
     return () => { active = false; };
   }, [error, orderId]);
 
-  // Keep the payment screen current if the local simulation was submitted elsewhere.
+  // Sync with Midtrans after Snap returns; webhook remains the independent fallback.
   useEffect(() => {
-    if (!currentOrderId || currentOrderStatus !== "pending") return;
+    if (!currentOrderId || currentOrderStatus !== "pending" || currentPaymentMethod !== "midtrans_snap") return;
+    const refresh = () => {
+      void syncMidtransPayment(currentOrderId)
+        .catch(() => undefined)
+        .finally(() => {
+          void fetchOrderById(currentOrderId).then((latestOrder) => {
+            if (latestOrder) setOrder(latestOrder);
+          }).catch(() => undefined);
+        });
+    };
+    refresh();
     const refreshInterval = window.setInterval(() => {
-      fetchOrderById(currentOrderId)
-        .then((latestOrder) => {
-          if (latestOrder) setOrder(latestOrder);
-        })
-        .catch(() => undefined);
-    }, 5000);
+      refresh();
+    }, 4000);
     return () => window.clearInterval(refreshInterval);
-  }, [currentOrderId, currentOrderStatus]);
+  }, [currentOrderId, currentOrderStatus, currentPaymentMethod]);
 
   const startPayment = async () => {
     if (!order) return;
-    setPreparingQr(true);
+    setPreparingCheckout(true);
     try {
-      const result = await fetchLocalPaymentQr(order.id, selectedMethod);
-      setPaymentQr(result.qr_code);
-      setScanUrl(result.scan_url);
-      setSimulationReady(true);
+      const result = await createMidtransCheckout(order.id);
+      const snapWindow = window as Window & { snap?: { pay: (token: string, options?: { onSuccess?: () => void; onPending?: () => void; onClose?: () => void }) => void } };
+      if (snapWindow.snap) snapWindow.snap.pay(result.token, {
+        onSuccess: () => { void syncMidtransPayment(order.id).catch(() => undefined).finally(() => { void fetchOrderById(order.id).then(setOrder).catch(() => undefined); }); },
+        onPending: () => { void syncMidtransPayment(order.id).catch(() => undefined).finally(() => { void fetchOrderById(order.id).then(setOrder).catch(() => undefined); }); },
+        onClose: () => { void fetchOrderById(order.id).then(setOrder); },
+      });
+      else window.location.assign(result.redirect_url);
     } catch (requestError: unknown) {
-      error(getApiErrorMessage(requestError, "QR simulasi gagal dibuat."));
+      error(getApiErrorMessage(requestError, "Checkout Midtrans gagal dibuat."));
     } finally {
-      setPreparingQr(false);
+      setPreparingCheckout(false);
     }
   };
-
-  const selectedMethodName = LOCAL_PAYMENT_METHODS.find((method) => method.id === selectedMethod)?.name || selectedMethod;
-  const qrPaymentMethods = LOCAL_PAYMENT_METHODS.filter((method) => method.category !== "bank_transfer");
 
   if (loading || !order) {
     return (
@@ -109,6 +108,7 @@ export default function PaymentPage() {
 
   return (
     <div className="payment-page min-h-screen overflow-hidden bg-[#f5f2ff] text-[#211a39]">
+      <Script src={process.env.NEXT_PUBLIC_MIDTRANS_IS_PRODUCTION === "true" ? "https://app.midtrans.com/snap/snap.js" : "https://app.sandbox.midtrans.com/snap/snap.js"} data-client-key={process.env.NEXT_PUBLIC_MIDTRANS_CLIENT_KEY} strategy="afterInteractive" />
       <Navbar />
       <main className="relative mx-auto w-full max-w-7xl px-4 pb-28 pt-24 sm:px-8 sm:pt-32 lg:px-10">
         <div className="pointer-events-none absolute -right-24 top-20 h-80 w-80 rounded-full bg-[#d9ceff]/40 blur-3xl" />
@@ -122,7 +122,7 @@ export default function PaymentPage() {
           </div>
           <div className={`inline-flex items-center gap-2 self-start rounded-full border px-4 py-2 text-xs font-bold sm:self-auto ${pending ? "border-[#f5dcb3] bg-[#fff8e9] text-[#9b671b]" : order.status === "paid" ? "border-[#b9e7ca] bg-[#effbf3] text-[#21864b]" : "border-[#e4def5] bg-white text-[#817994]"}`}>
             {order.status === "paid" ? <CheckCircle2 className="h-4 w-4" /> : <Clock3 className="h-4 w-4" />}
-            {pending ? "Menunggu pembayaran" : expired ? "Pesanan hangus" : order.status === "paid" && order.payment?.payment_method.startsWith("SIMULASI_") ? "Simulasi berhasil" : order.status === "paid" ? "Pembayaran lunas" : `Status: ${order.status}`}
+            {pending ? "Menunggu pembayaran" : expired ? "Pesanan hangus" : order.status === "paid" ? "Pembayaran lunas" : `Status: ${order.status}`}
           </div>
         </header>
 
@@ -154,8 +154,8 @@ export default function PaymentPage() {
 
             {order.status === "paid" && order.qr_code ? (
               <section className="rounded-[26px] border border-[#c9edd4] bg-[#f2fcf5] p-5 shadow-[0_20px_60px_-46px_rgba(33,134,75,.35)] sm:p-7">
-                <div className="flex items-center gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#dff6e6] text-[#21864b]"><CheckCircle2 className="h-5 w-5" /></div><div><h2 className="font-bold text-[#205c38]">Tiketmu aktif</h2><p className="text-xs text-[#5c8a6b]">{order.payment?.payment_method.startsWith("SIMULASI_") ? "Pembayaran ini hanya simulasi lokal." : "Tunjukkan QR ini saat masuk venue."}</p></div></div>
-                <div className="mx-auto mt-5 w-fit rounded-2xl border border-[#d7ebdd] bg-white p-3"><Image src={order.qr_code} alt="QR tiket konser" width={190} height={190} unoptimized /></div>
+                <div className="flex items-center gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#dff6e6] text-[#21864b]"><CheckCircle2 className="h-5 w-5" /></div><div><h2 className="font-bold text-[#205c38]">Tiketmu aktif</h2><p className="text-xs text-[#5c8a6b]">Tunjukkan QR ini saat masuk venue.</p></div></div>
+                <div className="mx-auto mt-5 w-fit rounded-2xl border border-[#d7ebdd] bg-white p-3"><img src={order.qr_code} alt="QR tiket konser" width={190} height={190} /></div>
                 <Link href="/tickets" className="mx-auto mt-4 inline-flex items-center gap-2 text-xs font-bold text-[#51486c] hover:text-[#155c30]">Buka tiket saya <ArrowRight className="h-3.5 w-3.5" /></Link>
               </section>
             ) : null}
@@ -163,37 +163,12 @@ export default function PaymentPage() {
           </div>
           {canPay ? (
             <aside className="space-y-5 rounded-[28px] border border-white bg-white p-5 shadow-[0_18px_60px_-44px_rgba(67,45,126,.3)] sm:p-7 lg:sticky lg:top-24">
-              <div><p className="text-[10px] font-bold uppercase tracking-[.2em] text-[#7048e8]">Pembayaran lokal</p><h2 className="mt-1 text-xl font-bold">{simulationReady ? "Konfirmasi simulasi" : "Pilih metode demo"}</h2><p className="mt-2 text-xs leading-5 text-[#817994]">Pilih cara pembayaran untuk menyelesaikan pesananmu.</p></div>
-              <div className="grid grid-cols-2 gap-2 rounded-2xl bg-[#f5f2ff] p-1.5">
-                <button type="button" onClick={() => { setPaymentType("qr"); setSimulationReady(false); }} aria-pressed={paymentType === "qr"} className={`flex items-center justify-center gap-2 rounded-xl px-3 py-3 text-xs font-bold transition ${paymentType === "qr" ? "bg-white text-[#7048e8] shadow-sm" : "text-[#817994] hover:text-[#51486c]"}`}><QrCode className="h-4 w-4" /> QR demo</button>
-                <button type="button" onClick={() => { setPaymentType("manual"); setSimulationReady(false); }} aria-pressed={paymentType === "manual"} className={`flex items-center justify-center gap-2 rounded-xl px-3 py-3 text-xs font-bold transition ${paymentType === "manual" ? "bg-white text-[#7048e8] shadow-sm" : "text-[#817994] hover:text-[#51486c]"}`}><PencilLine className="h-4 w-4" /> Input manual</button>
-              </div>
-              {paymentType === "manual" ? (
-                <ManualPaymentForm orderId={order.id} amount={Number(order.total)} onSubmitted={() => {
-                  fetchOrderById(order.id).then(setOrder).catch(() => undefined);
-                }} />
-              ) : !simulationReady ? (
-                <>
-                  <PaymentMethodSelector methods={qrPaymentMethods} selectedMethod={selectedMethod} onSelect={(method) => { setSelectedMethod(method); setSimulationReady(false); }} />
-                  <div className="rounded-xl border border-[#eeeaf6] bg-[#f8f6ff] p-4 text-xs leading-5 text-[#51486c]"><strong>Mode simulasi:</strong> tidak ada uang sungguhan yang ditagih. QR yang dibuat adalah QR demo dan tidak bisa dibayar melalui bank atau e-wallet.</div>
-                  <button type="button" disabled={preparingQr} onClick={() => void startPayment()} className="flex w-full items-center justify-center gap-2 rounded-full bg-[#7048e8] px-5 py-3.5 text-sm font-bold text-white transition hover:bg-[#5c36d2] disabled:cursor-wait disabled:opacity-60">{preparingQr ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}{preparingQr ? "Membuat QR demo..." : "Tampilkan QR pembayaran"}</button>
-                </>
-              ) : (
-                <>
-                  <div className="rounded-2xl border border-[#eeeaf6] bg-[#fcfbff] p-5 text-sm">
-                    <div className="flex justify-between gap-4"><span className="text-[#817994]">Metode demo</span><strong>{selectedMethodName}</strong></div>
-                    <div className="mt-3 flex justify-between gap-4 border-t border-[#eeeaf6] pt-3"><span className="text-[#817994]">Nominal simulasi</span><strong className="text-[#7048e8]">{formatCurrency(order.total)}</strong></div>
-                    <div className="mt-3 flex justify-between gap-4 border-t border-[#eeeaf6] pt-3"><span className="text-[#817994]">Kode transaksi</span><strong className="text-right">{order.order_code}</strong></div>
-                  </div>
-                  {paymentQr && <div className="mx-auto w-fit rounded-2xl border border-[#eeeaf6] bg-white p-3"><Image src={paymentQr} alt="QR pembayaran simulasi lokal" width={220} height={220} unoptimized /><p className="mt-2 text-center text-[10px] font-bold uppercase tracking-wider text-[#7048e8]">QR simulasi</p></div>}
-                  <p className="text-xs leading-5 text-[#817994]">Pindai QR untuk membuka halaman tagihan pada perangkatmu. Di sana kamu bisa melanjutkan dengan tombol Bayar sekarang.</p>
-                  {scanUrl && <Link href={scanUrl} className="flex w-full items-center justify-center gap-2 rounded-full bg-[#7048e8] px-5 py-3.5 text-sm font-bold text-white transition hover:bg-[#5c36d2]"><ArrowRight className="h-4 w-4" />Buka halaman pembayaran</Link>}
-                  <button type="button" disabled={preparingQr} onClick={() => setSimulationReady(false)} className="w-full text-xs font-semibold text-[#7048e8] hover:underline">Kembali memilih metode</button>
-                </>
-              )}
+              <div><p className="text-[10px] font-bold uppercase tracking-[.2em] text-[#7048e8]">Midtrans Snap</p><h2 className="mt-1 text-xl font-bold">Pilih pembayaran</h2><p className="mt-2 text-xs leading-5 text-[#817994]">Bayar dengan metode yang tersedia di halaman checkout Midtrans.</p></div>
+              <div className="rounded-xl border border-[#eeeaf6] bg-[#f8f6ff] p-4 text-xs leading-5 text-[#51486c]">Pembayaran diproses aman oleh Midtrans. Tiket aktif otomatis setelah pembayaran terverifikasi.</div>
+              <button type="button" disabled={preparingCheckout} onClick={() => void startPayment()} className="flex w-full items-center justify-center gap-2 rounded-full bg-[#7048e8] px-5 py-3.5 text-sm font-bold text-white transition hover:bg-[#5c36d2] disabled:cursor-wait disabled:opacity-60">{preparingCheckout ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}{preparingCheckout ? "Menyiapkan checkout..." : "Bayar dengan Midtrans"}</button>
             </aside>
           ) : order.payment && pending ? (
-            <aside className="rounded-[30px] border border-[#f1dfbd] bg-[#fff9eb] p-6 text-sm text-[#8b672b]"><Clock3 className="mb-3 h-5 w-5" /><p className="font-bold">Menunggu konfirmasi pembayaran</p><p className="mt-1 text-xs leading-5">Status transaksi: {order.payment.status}. Simulasi akan dikonfirmasi melalui aksi demo.</p><Link href="/orders" className="mt-4 inline-flex items-center gap-2 text-xs font-bold hover:underline">Lihat pesanan <ArrowRight className="h-3.5 w-3.5" /></Link></aside>
+            <aside className="rounded-[30px] border border-[#f1dfbd] bg-[#fff9eb] p-6 text-sm text-[#8b672b]"><Clock3 className="mb-3 h-5 w-5" /><p className="font-bold">Menunggu pembayaran</p><p className="mt-1 text-xs leading-5">Status transaksi: {order.payment.status}. Halaman akan diperbarui setelah Midtrans mengonfirmasi pembayaran.</p><Link href="/orders" className="mt-4 inline-flex items-center gap-2 text-xs font-bold hover:underline">Lihat pesanan <ArrowRight className="h-3.5 w-3.5" /></Link></aside>
           ) : null}
         </div>
       </main>

@@ -87,6 +87,8 @@ export const updateProfileSchema = z.object({
       .trim()
       .max(30, "Nomor telepon maksimal 30 karakter")
       .optional(),
+    email: z.string().trim().email("Format email tidak valid").max(255).optional(),
+    favorite_genre: z.string().trim().max(100, "Genre favorit maksimal 100 karakter").optional(),
   }),
 });
 

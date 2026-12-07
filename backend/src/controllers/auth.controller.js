@@ -11,6 +11,7 @@ import {
 import {
   successResponse,
 } from "../utils/apiResponse.js";
+import supabase from "../config/supabase.js";
 
 
 // =====================================================
@@ -101,10 +102,18 @@ export const getProfile = async (
 ) => {
   try {
 
-    const user =
-      await getUserById(
-        req.user.id
-      );
+    const user = await getUserById(req.user.id);
+    const { data: orders, error: ordersError } = await supabase
+      .from("orders")
+      .select("status, order_items(qty)")
+      .eq("user_id", req.user.id);
+    if (ordersError) throw ordersError;
+
+    user.orders_count = orders?.length ?? 0;
+    user.tickets_count = (orders || [])
+      .filter((order) => order.status === "paid")
+      .flatMap((order) => order.order_items || [])
+      .reduce((total, item) => total + Number(item.qty || 0), 0);
 
 
     return successResponse(

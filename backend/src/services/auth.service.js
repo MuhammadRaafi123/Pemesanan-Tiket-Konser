@@ -1,14 +1,29 @@
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import crypto from "crypto";
-import { Resend } from "resend";
+import nodemailer from "nodemailer";
 
 import supabase from "../config/supabase.js";
 
 
-const resendApiKey = process.env.RESEND_API_KEY;
-const resend = resendApiKey
-  ? new Resend(resendApiKey)
+const smtpPort = Number(process.env.SMTP_PORT || 587);
+const smtpConfigured = Boolean(
+  process.env.SMTP_HOST &&
+  process.env.SMTP_USER &&
+  process.env.SMTP_PASS
+);
+const mailer = smtpConfigured
+  ? nodemailer.createTransport({
+      host: process.env.SMTP_HOST,
+      port: smtpPort,
+      secure: process.env.SMTP_SECURE
+        ? process.env.SMTP_SECURE === "true"
+        : smtpPort === 465,
+      auth: {
+        user: process.env.SMTP_USER,
+        pass: process.env.SMTP_PASS,
+      },
+    })
   : null;
 
 
@@ -179,6 +194,7 @@ export const getUserById =
         name,
         email,
         phone,
+        favorite_genre,
         role,
         created_at
       `)
@@ -197,18 +213,24 @@ export const getUserById =
     return user;
   };
 
-export const updateUserProfile = async (userId, { name, phone }) => {
+export const updateUserProfile = async (userId, { name, phone, email, favorite_genre }) => {
+  const updates = { name };
+  if (phone !== undefined) updates.phone = phone || null;
+  if (email !== undefined) updates.email = email;
+  if (favorite_genre !== undefined) updates.favorite_genre = favorite_genre || null;
   const { data: user, error } = await supabase
     .from("users")
-    .update({
-      name,
-      phone: phone || null,
-    })
+    .update(updates)
     .eq("id", userId)
-    .select("id, name, email, phone, role, created_at")
+    .select("id, name, email, phone, favorite_genre, role, created_at")
     .single();
 
   if (error) {
+    if (error.code === "23505") {
+      const conflict = new Error("Email tersebut sudah digunakan akun lain.");
+      conflict.statusCode = 409;
+      throw conflict;
+    }
     throw error;
   }
 
@@ -258,13 +280,21 @@ export const changePasswordUser = async (
   }
 
   const hashedPassword = await bcrypt.hash(new_password, 10);
-  const { error: updateError } = await supabase
+  const { data: updatedUser, error: updateError } = await supabase
     .from("users")
     .update({ password: hashedPassword })
-    .eq("id", userId);
+    .eq("id", userId)
+    .select("id")
+    .maybeSingle();
 
   if (updateError) {
     throw updateError;
+  }
+
+  if (!updatedUser) {
+    const error = new Error("Kata sandi tidak tersimpan. Akun tidak ditemukan.");
+    error.statusCode = 404;
+    throw error;
   }
 };
 
@@ -276,9 +306,9 @@ export const changePasswordUser = async (
 export const forgotPasswordUser =
   async (email) => {
 
-    if (!resend) {
+    if (!mailer) {
       const error = new Error(
-        "Fitur email belum dikonfigurasi. Isi RESEND_API_KEY di file .env."
+        "Fitur email belum dikonfigurasi. Isi SMTP_HOST, SMTP_USER, dan SMTP_PASS di file .env."
       );
       error.statusCode = 503;
       throw error;
@@ -358,18 +388,10 @@ export const forgotPasswordUser =
       `${process.env.FRONTEND_URL}/forgot-password?token=${encodeURIComponent(resetToken)}`;
 
 
-    const {
-      error: emailError,
-    } = await resend.emails.send({
-      from:
-        process.env.RESEND_FROM_EMAIL ||
-        "onboarding@resend.dev",
-
+    await mailer.sendMail({
+      from: process.env.SMTP_FROM_EMAIL || process.env.SMTP_USER,
       to: user.email,
-
-      subject:
-        "Reset Password Akun Kamu",
-
+      subject: "Reset Password Akun Kamu",
       html: `
         <div style="font-family: Arial, sans-serif;">
           <h2>Reset Password</h2>
@@ -417,11 +439,6 @@ export const forgotPasswordUser =
         </div>
       `,
     });
-
-
-    if (emailError) {
-      throw emailError;
-    }
 
     return;
   };

@@ -7,6 +7,7 @@ import {
 import {
   DUMMY_EVENTS,
 } from "../data/dummyConcertEvents.js";
+import { getEventSaleStart } from "../utils/eventSchedule.js";
 
 // These offsets match seed_dummy_catalog.sql and keep demo records separate from user-created IDs.
 export const DEMO_EVENT_ID_OFFSET = 900000;
@@ -100,8 +101,7 @@ const formatPrice = (price) => ({
   ),
 });
 
-const eventDateValue = (event) =>
-  new Date(event.event_date).getTime();
+const eventDateValue = (event) => getEventSaleStart(event);
 
 const getMinPrice = (event) => {
   if (!event.ticket_categories?.length) {

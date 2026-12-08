@@ -162,6 +162,14 @@ export function EventCard({ event }: EventCardProps) {
             </div>
           ) : null}
 
+          {event.setlist?.length ? (
+            <p className="line-clamp-2 text-[10px] leading-4 text-[#5c6482]">
+              <span className="font-bold text-[#6264b5]">Setlist: </span>
+              {event.setlist.slice(0, 2).map((song) => "song" in song ? song.song.title : song.title).join(", ")}
+              {event.setlist.length > 2 ? ` +${event.setlist.length - 2} lagu` : ""}
+            </p>
+          ) : null}
+
           {/* Price & Action Button Footer */}
           <div className="mt-auto flex items-center justify-between gap-3 border-t border-[#eeecf2] pt-3">
             <div>

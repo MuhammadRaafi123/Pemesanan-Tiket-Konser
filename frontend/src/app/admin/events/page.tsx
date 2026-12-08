@@ -31,6 +31,12 @@ type PerformanceFormValue = {
   startTime: string;
   endTime: string;
 };
+type SetlistFormValue = {
+  key: number;
+  title: string;
+  artistName: string;
+  note: string;
+};
 
 const field =
   "h-11 w-full rounded-xl border border-white/10 bg-[#11110f] px-3 text-sm text-[#f5f0e5] outline-none transition placeholder:text-white/30 focus:border-[#c9a85e]";
@@ -80,6 +86,7 @@ export default function AdminEventsPage() {
   const [eventEdit, setEventEdit] = useState<Event | null>(null);
 
   const performanceKey = useRef(1);
+  const setlistKey = useRef(1);
   const createPerformanceRow = () => ({
     key: performanceKey.current++,
     artistId: "",
@@ -89,6 +96,7 @@ export default function AdminEventsPage() {
   const [performances, setPerformances] = useState<PerformanceFormValue[]>([
     { key: 0, artistId: "", startTime: "", endTime: "" },
   ]);
+  const [setlist, setSetlist] = useState<SetlistFormValue[]>([]);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [location, setLocation] = useState("");
@@ -126,6 +134,7 @@ export default function AdminEventsPage() {
   const resetForm = () => {
     setEventEdit(null);
     setPerformances([createPerformanceRow()]);
+    setSetlist([]);
     setTitle("");
     setDescription("");
     setLocation("");
@@ -159,6 +168,12 @@ export default function AdminEventsPage() {
             }]
           : [createPerformanceRow()],
     );
+    setSetlist((event.setlist ?? []).map((entry) => ({
+      key: setlistKey.current++,
+      title: "song" in entry ? entry.song.title : entry.title,
+      artistName: "song" in entry ? entry.artist?.name ?? "" : entry.artist_name ?? "",
+      note: entry.note ?? "",
+    })));
     setTitle(event.title);
     setDescription(event.description);
     setLocation(event.location);
@@ -181,6 +196,10 @@ export default function AdminEventsPage() {
 
   const addPerformance = () => {
     setPerformances((current) => [...current, createPerformanceRow()]);
+  };
+
+  const addSetlistSong = () => {
+    setSetlist((current) => [...current, { key: setlistKey.current++, title: "", artistName: "", note: "" }]);
   };
 
   const submitEvent = async (formEvent: FormEvent<HTMLFormElement>) => {
@@ -219,6 +238,19 @@ export default function AdminEventsPage() {
             end_time: performance.endTime || null,
             sort_order: sortOrder,
           })),
+        ),
+      );
+      body.append(
+        "setlist",
+        JSON.stringify(
+          setlist
+            .filter((song) => song.title.trim())
+            .map((song, order) => ({
+              order: order + 1,
+              title: song.title.trim(),
+              artist_name: song.artistName.trim() || null,
+              note: song.note.trim() || null,
+            }))
         ),
       );
       if (poster) body.append("poster", poster);
@@ -476,6 +508,19 @@ export default function AdminEventsPage() {
                             <MapPin className="h-3 w-3 shrink-0" />
                             <span className="max-w-44 truncate">{event.location}</span>
                           </p>
+                          <div className="mt-2 border-t border-white/[0.06] pt-2">
+                            <p className="text-[10px] font-semibold text-[#aaa69b]">
+                              {event.setlist?.length ? `Setlist · ${event.setlist.length} lagu` : "Setlist belum diisi"}
+                            </p>
+                            {event.setlist?.length ? (
+                              <p className="mt-1 line-clamp-2 text-[10px] leading-4 text-[#817a6a]">
+                                {event.setlist.slice(0, 3).map((song) => "song" in song ? song.song.title : song.title).join(", ")}
+                                {event.setlist.length > 3 ? `, +${event.setlist.length - 3} lagu lainnya` : ""}
+                              </p>
+                            ) : (
+                              <p className="mt-1 text-[10px] text-[#817a6a]">Belum ada setlist</p>
+                            )}
+                          </div>
                         </td>
                         <td className="whitespace-nowrap px-4 py-4 text-xs text-[#d8d1c1]">
                           {formatEventDate(event.event_date, {
@@ -578,6 +623,16 @@ export default function AdminEventsPage() {
                         <MapPin className="h-3 w-3 shrink-0" />
                         <span className="truncate">{event.location}</span>
                       </p>
+                      <div className="mt-2 rounded-lg border border-white/[0.06] bg-black/10 px-2.5 py-2">
+                        <p className="text-[10px] font-semibold text-[#aaa69b]">
+                          {event.setlist?.length ? `Setlist · ${event.setlist.length} lagu` : "Setlist belum diisi"}
+                        </p>
+                        <p className="mt-1 line-clamp-2 text-[10px] leading-4 text-[#817a6a]">
+                          {event.setlist?.length
+                            ? `${event.setlist.slice(0, 3).map((song) => "song" in song ? song.song.title : song.title).join(", ")}${event.setlist.length > 3 ? `, +${event.setlist.length - 3} lagu lainnya` : ""}`
+                            : "Belum ada setlist"}
+                        </p>
+                      </div>
                       <p className="mt-1 text-[11px] text-[#817a6a]">
                         {formatEventDate(event.event_date, {
                           day: "numeric",
@@ -755,6 +810,60 @@ export default function AdminEventsPage() {
                 <p className="text-[10px] leading-5 text-[#817a6a]">
                   Tambahkan satu penampilan untuk setiap artis. Jam mengikuti waktu lokal event.
                 </p>
+              </div>
+
+              <div className="space-y-3 rounded-xl border border-white/[0.08] bg-black/20 p-3.5">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-medium text-[#d8d1c1]">Setlist lagu</p>
+                    <p className="mt-1 text-[10px] text-[#817a6a]">Opsional. Lagu yang diisi akan tampil di detail event.</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={addSetlistSong}
+                    className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-[#c9a85e]/20 px-2.5 text-[11px] font-semibold text-[#dfc786] transition hover:bg-[#c9a85e]/10"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Tambah lagu
+                  </button>
+                </div>
+                {setlist.length ? (
+                  <div className="space-y-2">
+                    {setlist.map((song, index) => (
+                      <div key={song.key} className="grid gap-2 rounded-lg border border-white/[0.06] p-2.5 sm:grid-cols-[1.2fr_1fr_1fr_auto]">
+                        <input
+                          value={song.title}
+                          onChange={(event) => setSetlist((current) => current.map((item) => item.key === song.key ? { ...item, title: event.target.value } : item))}
+                          placeholder={`Judul lagu ${index + 1}`}
+                          aria-label={`Judul lagu ${index + 1}`}
+                          className={field}
+                        />
+                        <input
+                          value={song.artistName}
+                          onChange={(event) => setSetlist((current) => current.map((item) => item.key === song.key ? { ...item, artistName: event.target.value } : item))}
+                          placeholder="Nama artis (opsional)"
+                          aria-label={`Artis lagu ${index + 1}`}
+                          className={field}
+                        />
+                        <input
+                          value={song.note}
+                          onChange={(event) => setSetlist((current) => current.map((item) => item.key === song.key ? { ...item, note: event.target.value } : item))}
+                          placeholder="Catatan (opsional)"
+                          aria-label={`Catatan lagu ${index + 1}`}
+                          className={field}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setSetlist((current) => current.filter((item) => item.key !== song.key))}
+                          aria-label={`Hapus lagu ${index + 1}`}
+                          className="flex h-11 w-11 items-center justify-center rounded-xl text-[#817a6a] transition hover:bg-rose-400/10 hover:text-rose-300"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
               </div>
 
               <label className="block space-y-1.5">

@@ -28,7 +28,7 @@ export default function EventDetailPage() {
   const hydrated = useAuthStore((state) => state.hydrated);
 
   const [event, setEvent] = useState<Event | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [inventoryRefreshError, setInventoryRefreshError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
@@ -42,6 +42,7 @@ export default function EventDetailPage() {
   useEffect(() => {
     let active = true;
     if (!id) return;
+    setLoading(true);
     setLoadError("");
 
     fetchEventById(id)

@@ -71,6 +71,25 @@ const performancesSchema = z
     });
   });
 
+const setlistSchema = z
+  .string()
+  .optional()
+  .transform((value, context) => {
+    if (!value) return [];
+    try {
+      return JSON.parse(value);
+    } catch {
+      context.addIssue({ code: "custom", message: "Format setlist lagu tidak valid" });
+      return z.NEVER;
+    }
+  })
+  .pipe(z.array(z.object({
+    order: z.coerce.number().int().positive(),
+    title: z.string().trim().min(1).max(255),
+    artist_name: z.string().trim().max(255).nullable().optional(),
+    note: z.string().trim().max(500).nullable().optional(),
+  })).max(100, "Setlist maksimal 100 lagu"));
+
 export const createEventSchema = z.object({
   body: z.object({
     title: z
@@ -99,6 +118,7 @@ export const createEventSchema = z.object({
     }),
 
     performances: performancesSchema,
+    setlist: setlistSchema,
   }),
 });
 
@@ -131,5 +151,6 @@ export const updateEventSchema = z.object({
       }),
 
     performances: performancesSchema,
+    setlist: setlistSchema,
   }),
 });

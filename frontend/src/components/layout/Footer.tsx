@@ -1,10 +1,14 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, BadgeCheck, Camera, Music2, Send, Play, Mail, MapPin, MessageCircle, Ticket, CreditCard, Shield } from "lucide-react";
+import { ArrowUpRight, BadgeCheck, Camera, Music2, Send, Play, Globe2, MapPin, MessageCircle, Ticket, CreditCard, Shield } from "lucide-react";
 import { BrandMark } from "@/components/layout/BrandMark";
 import { Marquee } from "@/components/shared/Marquee";
 import { useAuthStore } from "@/stores/authStore";
+import api from "@/lib/axios";
+import type { Artist } from "@/features/artists/types";
+import type { ApiResponse } from "@/types/api";
 
 const COLUMNS = [
   {
@@ -26,19 +30,6 @@ const COLUMNS = [
   },
 ];
 
-const TICKER = [
-  "Sheila On 7",
-  "Stray Kids",
-  "Ed Sheeran",
-  "Coldplay",
-  "Bruno Major",
-  "Raim Laode",
-  "NIKI",
-  "Tulus",
-  "Hindia",
-  "Payung Teduh",
-];
-
 const SOCIALS = [
   { label: "Instagram", icon: Camera },
   { label: "TikTok", icon: Music2 },
@@ -50,6 +41,27 @@ const PAYMENTS = ["QRIS", "BCA VA", "Mandiri VA", "BNI VA", "GoPay", "OVO", "Vis
 
 export function Footer() {
   const user = useAuthStore((state) => state.user);
+  const [artistNames, setArtistNames] = useState<string[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    api.get<ApiResponse<Artist[]>>("/artists")
+      .then((response) => {
+        if (!active) return;
+        const names = [...new Set((response.data?.data ?? [])
+          .map((artist) => artist.name.trim())
+          .filter(Boolean))];
+        setArtistNames(names);
+      })
+      .catch(() => {
+        if (active) setArtistNames([]);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const columns = COLUMNS.map((column) =>
     column.title === "Account"
       ? {
@@ -75,12 +87,14 @@ export function Footer() {
       <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#6264b5] to-transparent" />
 
       {/* Marquee */}
-      <div className="border-b border-[#c8b7db]/10 py-5">
-        <Marquee
-          items={TICKER}
-          className="text-[0.68rem] font-bold uppercase tracking-[0.25em] text-[#c8b7db]/70 hover:text-[#fffdf2] transition-colors"
-        />
-      </div>
+      {artistNames.length ? (
+        <div className="border-b border-[#c8b7db]/10 py-5">
+          <Marquee
+            items={artistNames}
+            className="text-[0.68rem] font-bold uppercase tracking-[0.25em] text-[#c8b7db]/70 hover:text-[#fffdf2] transition-colors"
+          />
+        </div>
+      ) : null}
 
       <div className="mx-auto max-w-7xl px-5 sm:px-8">
         {/* Main grid */}
@@ -134,8 +148,8 @@ export function Footer() {
                   <span>WhatsApp: +62 811-9876-5432</span>
                 </li>
                 <li className="flex items-center gap-2.5">
-                  <Mail className="h-4 w-4 text-[#6264b5]" />
-                  <span>support@tixora.id</span>
+                  <Globe2 className="h-4 w-4 text-[#6264b5]" />
+                  <a href="https://tixora.co.id" className="transition-colors hover:text-[#fffdf2]">tixora.co.id</a>
                 </li>
                 <li className="flex items-center gap-2.5">
                   <MapPin className="h-4 w-4 text-[#6264b5]" />

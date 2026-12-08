@@ -94,6 +94,8 @@ CREATE TABLE events (
 
     poster TEXT,
 
+    setlist JSONB NOT NULL DEFAULT '[]'::JSONB,
+
     status VARCHAR(20) NOT NULL DEFAULT 'open'
         CHECK (status IN ('open', 'closed')),
 

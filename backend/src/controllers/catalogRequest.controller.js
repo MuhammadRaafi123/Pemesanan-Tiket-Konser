@@ -84,6 +84,16 @@ export const reviewCatalogRequest = async (req, res, next) => {
       throw error;
     }
 
+    if (decision === "approved" && data?.created?.event?.id) {
+      const setlist = data.request?.requested_data?.setlist ?? [];
+      const { error: setlistError } = await supabase
+        .from("events")
+        .update({ setlist })
+        .eq("id", data.created.event.id);
+      if (setlistError) throw setlistError;
+      data.created.event.setlist = setlist;
+    }
+
     const message = decision === "approved"
       ? "Permintaan disetujui dan data katalog berhasil dibuat."
       : "Permintaan ditolak.";

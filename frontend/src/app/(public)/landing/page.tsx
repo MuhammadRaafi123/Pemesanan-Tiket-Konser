@@ -123,9 +123,8 @@ export default function LandingPage() {
           photo: fallbackArtists[index % fallbackArtists.length].photo,
         }))
       : fallbackArtists;
-  const tickets = event?.ticket_categories?.length
-    ? event.ticket_categories.map((ticket) => ({ name: ticket.category_name, price: ticket.price, perks: ticket.perks?.length ? ticket.perks : ["Akses konser", "E-ticket digital", "Official event wristband"] }))
-    : fallbackTickets;
+  // Ticket zones on the landing page are a fixed visual example, independent of the selected event.
+  const tickets = fallbackTickets;
   const selectedTicket = tickets.find((ticket) => ticket.name === selectedTicketName) || tickets[0];
   const selectedTicketIndex = Math.max(0, tickets.findIndex((ticket) => ticket.name === selectedTicket?.name));
   const selectedZone = selectedTicket ? getTicketZone(selectedTicket.name, selectedTicketIndex) : getTicketZone("Regular", 0);
@@ -284,7 +283,7 @@ export default function LandingPage() {
         <div className="mx-auto max-w-7xl">
           <div className="mb-9 flex flex-wrap items-end justify-between gap-5">
             <div><p className="text-xs font-bold uppercase tracking-[.24em] text-violet-700">Pilih pengalamanmu</p><h2 className="mt-3 text-3xl font-black tracking-tight sm:text-5xl">Panggung &amp; harga tiket<span className="text-violet-600">.</span></h2></div>
-            <p className="max-w-sm text-sm leading-6 text-[#656078]">Lihat ilustrasi area panggung dan bandingkan kategori tiket event pilihan.</p>
+            <p className="max-w-sm text-sm leading-6 text-[#656078]">Ilustrasi area panggung dan contoh kategori tiket. Kategori serta harga aktual bisa berbeda pada setiap event.</p>
           </div>
           <div className="grid items-center gap-8 lg:grid-cols-[1.05fr_.95fr] lg:gap-12">
             <div className="relative flex min-h-[390px] flex-col items-center justify-center overflow-hidden rounded-3xl bg-[radial-gradient(ellipse_at_50%_30%,#30204f,#100d20_72%)] p-5 sm:min-h-[470px] sm:p-8">
@@ -333,12 +332,12 @@ export default function LandingPage() {
               <p className="relative mt-1 text-center text-[10px] font-bold uppercase tracking-[.2em] text-white/65">Model ilustrasi · Tampilan dapat berbeda tiap event</p>
             </div>
             <div>
-              <div className="mb-4 flex items-center justify-between gap-4"><div><h3 className="text-xl font-extrabold">Detail tiket pilihan</h3><p className="mt-1 text-xs text-[#777087]">Pilih kategori area di bawah panggung untuk melihat isi tiket.</p></div><span className="max-w-[40%] text-right text-[10px] font-semibold uppercase tracking-widest text-[#777087]">{event?.title || "Event pilihan"}</span></div>
+              <div className="mb-4 flex items-center justify-between gap-4"><div><h3 className="text-xl font-extrabold">Contoh kategori tiket</h3><p className="mt-1 text-xs text-[#777087]">Pilih area ilustrasi untuk melihat contoh fasilitas tiket.</p></div><span className="max-w-[40%] text-right text-[10px] font-semibold uppercase tracking-widest text-[#777087]">Ilustrasi</span></div>
               {selectedTicket ? <article className="rounded-2xl border border-violet-300 bg-white p-5 shadow-[0_18px_45px_-34px_rgba(98,57,150,.8)] sm:p-6">
-                <div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-[10px] font-bold uppercase tracking-[.18em] text-violet-700">Kategori terpilih</p><h4 className="mt-1 text-2xl font-black text-[#171329]">{selectedTicket.name}</h4><p className="mt-2 text-2xl font-black text-violet-800">{formatCurrency(selectedTicket.price)}</p></div><Link href={eventHref} className="inline-flex items-center gap-2 rounded-full bg-violet-700 px-4 py-2.5 text-[10px] font-extrabold text-white transition hover:bg-violet-600">Pilih tiket <ArrowRight className="h-3.5 w-3.5"/></Link></div>
+                <div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-[10px] font-bold uppercase tracking-[.18em] text-violet-700">Contoh kategori</p><h4 className="mt-1 text-2xl font-black text-[#171329]">{selectedTicket.name}</h4><p className="mt-2 text-2xl font-black text-violet-800">{formatCurrency(selectedTicket.price)}</p></div><Link href={eventHref} className="inline-flex items-center gap-2 rounded-full bg-violet-700 px-4 py-2.5 text-[10px] font-extrabold text-white transition hover:bg-violet-600">Lihat event <ArrowRight className="h-3.5 w-3.5"/></Link></div>
                 <div className="mt-5 border-t border-[#eee8f4] pt-4"><p className="mb-1 text-[10px] font-bold uppercase tracking-widest text-[#777087]">Lokasi area</p><p className="mb-4 text-xs font-semibold text-violet-800">{selectedZone.label}</p><p className="mb-3 text-[10px] font-bold uppercase tracking-widest text-[#777087]">Yang termasuk</p>{selectedTicket.perks?.length ? <ul className="space-y-2.5">{selectedTicket.perks.map((perk) => <li key={perk} className="flex items-start gap-2.5 text-xs leading-5 text-[#656078]"><Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700"/>{perk}</li>)}</ul> : <p className="text-xs text-[#656078]">Detail fasilitas kategori ini tersedia di halaman event.</p>}</div>
               </article> : null}
-              <p className="mt-4 text-[10px] leading-5 text-[#777087]">Harga dan ketersediaan tiket mengikuti informasi event.</p>
+              <p className="mt-4 text-[10px] leading-5 text-[#777087]">Kategori, fasilitas, dan harga di atas hanya contoh ilustrasi. Lihat detail event untuk informasi tiket sebenarnya.</p>
             </div>
           </div>
         </div>

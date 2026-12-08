@@ -10,6 +10,14 @@ import type {
 
 const DEMO_EVENT_ID_OFFSET = 900000;
 
+function getCurrentEventStatus(status: Event["status"], eventDate: string): Event["status"] {
+  const eventTimestamp = new Date(eventDate).getTime();
+  if (status === "open" && Number.isFinite(eventTimestamp) && eventTimestamp <= Date.now()) {
+    return "closed";
+  }
+  return status;
+}
+
 
 // =========================================
 // SHARED DUMMY API HELPERS
@@ -247,7 +255,7 @@ export function mapEvent(event: DummyEvent): Event {
     venue: event.location?.name,
     event_date: event.event_date,
     poster: event.poster,
-    status: event.status,
+    status: getCurrentEventStatus(event.status, event.event_date),
     artists: artistsList[0],
     artists_list: artistsList,
     artist_names: event.artist_names || artistsList.map(
@@ -301,6 +309,7 @@ export function mapDatabaseEvent(event: Event): Event {
 
   return {
     ...event,
+    status: getCurrentEventStatus(event.status, event.event_date),
     slug: event.slug ?? String(event.id),
     performances,
     artists: artists[0],
@@ -345,15 +354,9 @@ export type EventQuery = {
 export async function fetchEvents(
   query: EventQuery = {}
 ): Promise<Event[]> {
-  const [demoResponse, databaseResponse] = await Promise.all([
-    api.get<ApiResponse<DummyList<DummyEvent>>>("/dummy/events", {
-      params: { ...query, page: 1, limit: 100 },
-    }),
-    api.get<ApiResponse<Event[]>>("/events"),
-  ]);
-  const demoEvents = demoResponse.data?.data?.items?.map(mapEvent) ?? [];
+  const databaseResponse = await api.get<ApiResponse<Event[]>>("/events");
   const databaseEvents = (databaseResponse.data?.data ?? [])
-    .filter((event) => Number(event.id) < DEMO_EVENT_ID_OFFSET)
+    .filter((event) => !query.status || event.status === query.status)
     .map(mapDatabaseEvent)
     .filter((event) => {
       const artists = event.artists_list ?? [];
@@ -392,7 +395,6 @@ export async function fetchEvents(
       ) {
         return false;
       }
-      if (query.status && event.status !== query.status) return false;
       if (query.genre && !searchable.includes(query.genre.toLocaleLowerCase("id"))) return false;
       if (query.featured !== undefined && Boolean(event.featured) !== query.featured) return false;
 
@@ -404,25 +406,20 @@ export async function fetchEvents(
       return true;
     });
 
-  const events = [...demoEvents, ...databaseEvents];
-  if (query.sort === "price") {
-    events.sort((a, b) =>
-      (a.min_price ?? Number.POSITIVE_INFINITY) -
-      (b.min_price ?? Number.POSITIVE_INFINITY)
-    );
-  } else if (query.sort === "popular") {
-    events.sort((a, b) => (a.total_remaining ?? 0) - (b.total_remaining ?? 0));
-  } else {
-    const direction = query.sort === "desc" ? -1 : 1;
-    events.sort((a, b) => {
-      const aDate = new Date(a.event_date).getTime();
-      const bDate = new Date(b.event_date).getTime();
-      const aActive = a.status === "open" && aDate >= Date.now();
-      const bActive = b.status === "open" && bDate >= Date.now();
-      if (aActive !== bActive) return aActive ? -1 : 1;
-      return direction * (aDate - bDate);
-    });
-  }
+  const events = databaseEvents;
+  const direction = query.sort === "desc" ? -1 : 1;
+  events.sort((a, b) => {
+    const aActive = a.status === "open";
+    const bActive = b.status === "open";
+    if (aActive !== bActive) return aActive ? -1 : 1;
+    if (query.sort === "price") {
+      return (a.min_price ?? Number.POSITIVE_INFINITY) - (b.min_price ?? Number.POSITIVE_INFINITY);
+    }
+    if (query.sort === "popular") {
+      return (a.total_remaining ?? 0) - (b.total_remaining ?? 0);
+    }
+    return direction * (new Date(a.event_date).getTime() - new Date(b.event_date).getTime());
+  });
 
   const page = Math.max(1, query.page ?? 1);
   const limit = Math.max(1, query.limit ?? 20);
@@ -433,9 +430,18 @@ export async function fetchEventById(
   id: number | string
 ): Promise<Event | null> {
   const normalizedId = String(id);
-  if (/^\d+$/.test(normalizedId) && Number(normalizedId) < DEMO_EVENT_ID_OFFSET) {
-    const response = await api.get<ApiResponse<Event>>(`/events/${normalizedId}`);
-    return response.data?.data ? mapDatabaseEvent(response.data.data) : null;
+  if (/^\d+$/.test(normalizedId)) {
+    try {
+      const response = await api.get<ApiResponse<Event>>(`/events/${normalizedId}`);
+      if (response.data?.data) return mapDatabaseEvent(response.data.data);
+    } catch (requestError) {
+      const status = typeof requestError === "object" && requestError && "response" in requestError
+        ? (requestError as { response?: { status?: number } }).response?.status
+        : undefined;
+      if (status !== 404) throw requestError;
+    }
+
+    if (Number(normalizedId) < DEMO_EVENT_ID_OFFSET) return null;
   }
 
   const response = await api.get<

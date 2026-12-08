@@ -102,7 +102,7 @@ function DiscoveryCard({ event, isMember }: { event: Event; isMember: boolean })
         <div className="absolute inset-0 bg-gradient-to-t from-[#0b0820]/90 via-transparent to-[#0b0820]/10" />
         <div className="absolute left-3 top-3 flex flex-wrap gap-2">
           {event.featured ? <span className="rounded-full border border-white/20 bg-[#140d2c]/75 px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-[#eadfff] backdrop-blur">Pilihan</span> : null}
-          {event.status === "open" ? <span className="rounded-full bg-emerald-300/90 px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-emerald-950">Tiket tersedia</span> : <span className="rounded-full bg-white/85 px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-slate-700">Tiket habis</span>}
+          {event.status === "open" ? <span className="rounded-full bg-emerald-300/90 px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-emerald-950">Tiket tersedia</span> : <span className="rounded-full bg-white/85 px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-slate-700">Penjualan Ditutup</span>}
         </div>
         {event.total_remaining != null ? <span className="absolute right-3 top-3 rounded-full bg-[#140d2c]/75 px-2.5 py-1 text-[9px] font-semibold text-white backdrop-blur">Sisa {event.total_remaining}</span> : null}
         <div className="absolute inset-x-4 bottom-4 flex items-end justify-between gap-2 text-white">
@@ -127,6 +127,13 @@ function DiscoveryCard({ event, isMember }: { event: Event; isMember: boolean })
           <Clock className="h-3.5 w-3.5 shrink-0 text-[#7959a6]" />
           <span>Mulai {event.start_time || formatEventTime(event.event_date)} WIB</span>
         </div>
+        {event.setlist?.length ? (
+          <p className="mt-2 line-clamp-2 text-[10px] leading-4 text-[#777087]">
+            <span className="font-bold text-[#624589]">Setlist: </span>
+            {event.setlist.slice(0, 2).map((song) => "song" in song ? song.song.title : song.title).join(", ")}
+            {event.setlist.length > 2 ? ` +${event.setlist.length - 2} lagu` : ""}
+          </p>
+        ) : null}
         <div className="mt-4 flex items-end justify-between gap-3 border-t border-[#eee8f4] pt-3">
           <div>
             <p className="text-[9px] font-bold uppercase tracking-[.14em] text-[#777087]">Harga mulai</p>
@@ -158,7 +165,7 @@ export default function HomePage() {
 
   useEffect(() => {
     let active = true;
-    fetchEvents({ limit: 100, status: "open", sort: "popular" })
+    fetchEvents({ limit: 100, sort: "popular" })
       .then((items) => {
         if (active) {
           setEvents(items);
@@ -178,8 +185,9 @@ export default function HomePage() {
 
   const cities = useMemo(() => [...new Set(events.map(getCity).filter(Boolean))].sort((a, b) => a.localeCompare(b, "id")), [events]);
   const featuredEvents = useMemo(() => {
-    const featured = events.filter((event) => event.featured);
-    return (featured.length ? featured : events).slice(0, 3);
+    const activeEvents = events.filter((event) => event.status === "open");
+    const featured = activeEvents.filter((event) => event.featured);
+    return (featured.length ? featured : activeEvents).slice(0, 3);
   }, [events]);
 
   const filteredEvents = useMemo(() => {
@@ -212,6 +220,9 @@ export default function HomePage() {
       if (dateFilter !== "all" && (eventDate < now || eventDate > end)) return false;
       return true;
     }).sort((a, b) => {
+      const aActive = a.status === "open";
+      const bActive = b.status === "open";
+      if (aActive !== bActive) return aActive ? -1 : 1;
       if (sortBy === "date") return new Date(a.event_date).getTime() - new Date(b.event_date).getTime();
       if (sortBy === "price") return (getLowestPrice(a) ?? Number.MAX_SAFE_INTEGER) - (getLowestPrice(b) ?? Number.MAX_SAFE_INTEGER);
       return events.indexOf(a) - events.indexOf(b);
@@ -225,7 +236,7 @@ export default function HomePage() {
     if (upcomingWindow === "week") end.setDate(end.getDate() + 7);
     else if (upcomingWindow === "month") end.setMonth(end.getMonth() + 1);
     return [...filteredEvents]
-      .filter((event) => new Date(event.event_date) >= now && (upcomingWindow === "all" || new Date(event.event_date) <= end))
+      .filter((event) => event.status === "open" && new Date(event.event_date) >= now && (upcomingWindow === "all" || new Date(event.event_date) <= end))
       .sort((a, b) => new Date(a.event_date).getTime() - new Date(b.event_date).getTime())
       .slice(0, 4);
   }, [filteredEvents, upcomingWindow]);

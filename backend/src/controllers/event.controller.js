@@ -24,8 +24,23 @@ const saveEventWithPerformances = async (eventId, event, poster) => {
     return { data: null, error };
   }
 
+  const savedEvent = Array.isArray(data) ? data[0] : data;
+  if (!savedEvent?.id) {
+    return { data: null, error: new Error("Event gagal disimpan.") };
+  }
+  const { data: eventWithSetlist, error: setlistError } = await supabase
+    .from("events")
+    .update({ setlist: event.setlist ?? [] })
+    .eq("id", savedEvent.id)
+    .select()
+    .single();
+
+  if (setlistError) {
+    return { data: null, error: setlistError };
+  }
+
   return {
-    data: Array.isArray(data) ? data[0] : data,
+    data: eventWithSetlist,
     error: null,
   };
 };

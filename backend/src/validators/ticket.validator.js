@@ -1,5 +1,11 @@
 import { z } from "zod";
 
+export const scanTicketSchema = z.object({
+  body: z.object({
+    qr_data: z.string().min(1, "Data QR tiket wajib diisi").max(4096),
+  }),
+});
+
 export const createTicketSchema = z.object({
   body: z.object({
     event_id: z

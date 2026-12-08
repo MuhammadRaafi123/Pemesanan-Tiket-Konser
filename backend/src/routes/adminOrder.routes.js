@@ -7,6 +7,6 @@ import { createOfflineOrderSchema } from "../validators/order.validator.js";
 
 const router = express.Router();
 
-router.post("/orders/offline", authenticate, authorize("admin"), validate(createOfflineOrderSchema), createOfflineOrder);
+router.post("/orders/offline", authenticate, authorize("staff", "admin", "super_admin"), validate(createOfflineOrderSchema), createOfflineOrder);
 
 export default router;

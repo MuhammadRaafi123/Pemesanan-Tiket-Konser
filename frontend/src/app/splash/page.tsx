@@ -1,14 +1,5 @@
-"use client";
-
-import { useRouter } from "next/navigation";
-import { SplashScreen } from "@/components/shared/SplashScreen";
+import { redirect } from "next/navigation";
 
 export default function SplashPage() {
-  const router = useRouter();
-
-  return (
-    <main className="min-h-screen bg-[#fffdf2]">
-      <SplashScreen showOnce={false} duration={3000} onComplete={() => router.replace("/")} />
-    </main>
-  );
+  redirect("/");
 }

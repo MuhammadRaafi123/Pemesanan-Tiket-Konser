@@ -3,7 +3,7 @@ export interface UserProfile {
   name: string;
   email: string;
   phone?: string;
-  role: "admin" | "customer";
+  role: "customer" | "staff" | "admin" | "super_admin";
   tickets_count?: number;
   orders_count?: number;
   favorite_genre?: string;

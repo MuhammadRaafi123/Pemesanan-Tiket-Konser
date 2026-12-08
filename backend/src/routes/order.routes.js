@@ -31,7 +31,7 @@ const router = express.Router();
 router.get(
   "/",
   authenticate,
-  authorize("admin"),
+  authorize("staff", "admin", "super_admin"),
   getAllOrders
 );
 

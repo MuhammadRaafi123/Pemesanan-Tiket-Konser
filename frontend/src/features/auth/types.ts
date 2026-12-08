@@ -1,6 +1,8 @@
 export type UserRole =
   | "customer"
-  | "admin";
+  | "staff"
+  | "admin"
+  | "super_admin";
 
 export interface User {
   id: number;

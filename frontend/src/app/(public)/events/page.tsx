@@ -63,7 +63,7 @@ export default function EventsPage() {
   const [selectedGenre, setSelectedGenre] = useState("all");
   const [selectedCity, setSelectedCity] = useState("all");
   const [sortBy, setSortBy] = useState<SortBy>("recommended");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     const syncQueryFromUrl = () => {

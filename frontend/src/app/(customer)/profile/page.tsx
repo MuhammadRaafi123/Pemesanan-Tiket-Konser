@@ -40,7 +40,7 @@ export default function ProfilePage() {
   const { user, setUser, logout } = useAuthStore();
   const { success, error } = useToast();
   const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");

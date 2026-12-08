@@ -54,7 +54,7 @@ export default function ArtistsPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedGenre, setSelectedGenre] = useState("all");
   const [sortBy, setSortBy] = useState<SortBy>("popular");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -383,7 +383,6 @@ export default function ArtistsPage() {
                 <button
                   type="button"
                   onClick={() => {
-                    setLoading(true);
                     setLoadError(false);
                     setReloadKey((key) => key + 1);
                   }}

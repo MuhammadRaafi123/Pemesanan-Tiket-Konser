@@ -49,6 +49,16 @@ export const registerSchema = z.object({
   }),
 });
 
+export const createStaffAdminSchema = z.object({
+  body: z.object({
+    name: z.string().trim().min(3, "Nama minimal 3 karakter").max(150),
+    email: z.string().trim().email("Format email tidak valid").max(255),
+    password: z.string().min(8, "Password minimal 8 karakter").max(100),
+    phone: z.string().trim().max(30, "Nomor telepon maksimal 30 karakter").optional(),
+    role: z.enum(["staff", "admin"], { message: "Role harus staff atau admin" }),
+  }),
+});
+
 
 // =====================================================
 // LOGIN

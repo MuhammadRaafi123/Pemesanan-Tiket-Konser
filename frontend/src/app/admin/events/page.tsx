@@ -22,6 +22,7 @@ import { formatEventDate } from "@/lib/format";
 import { resolveMediaUrl } from "@/lib/media";
 import type { Event } from "@/features/events/types";
 import { adminQueryDefaults, adminQueryKeys, fetchAdminArtistsList, fetchAdminEventList } from "@/features/admin/queries";
+import { useAuthStore } from "@/stores/authStore";
 
 type EventStatusFilter = "all" | "open" | "closed";
 type PerformanceFormValue = {
@@ -57,6 +58,7 @@ function jakartaDateTimeIso(value: string) {
 
 export default function AdminEventsPage() {
   const { success, error } = useToast();
+  const isStaff = useAuthStore((state) => state.user?.role === "staff");
   const queryClient = useQueryClient();
   const eventsQuery = useQuery({
     ...adminQueryDefaults,
@@ -70,7 +72,7 @@ export default function AdminEventsPage() {
   });
   const events = useMemo(() => eventsQuery.data ?? [], [eventsQuery.data]);
   const artists = useMemo(() => artistsQuery.data ?? [], [artistsQuery.data]);
-  const loading = eventsQuery.isPending || artistsQuery.isPending;
+  const loading = false;
   const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<EventStatusFilter>("all");
@@ -224,6 +226,9 @@ export default function AdminEventsPage() {
       if (eventEdit) {
         await api.put(`/events/${eventEdit.id}`, body);
         success("Event berhasil diperbarui.");
+      } else if (isStaff) {
+        await api.post("/catalog-requests/events", body);
+        success("Permintaan event sudah dikirim ke admin.");
       } else {
         await api.post("/events", body);
         success("Event berhasil ditambahkan.");
@@ -268,14 +273,14 @@ export default function AdminEventsPage() {
       <div className="mx-auto max-w-7xl">
         <header className="flex flex-col justify-between gap-5 border-b border-[rgba(201,168,94,0.12)] pb-6 sm:flex-row sm:items-end">
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#c9a85e]/70">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-blue-400">
               Admin · Manajemen event
             </p>
             <h1 className="mt-2 text-2xl font-extrabold tracking-tight sm:text-3xl">
               Kelola Event
             </h1>
             <p className="mt-1 text-sm text-[#817a6a]">
-              Buat dan atur informasi konser yang tersedia untuk pelanggan.
+              {isStaff ? "Ajukan event baru untuk ditinjau admin sebelum masuk ke katalog." : "Buat dan atur informasi konser yang tersedia untuk pelanggan."}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -295,7 +300,7 @@ export default function AdminEventsPage() {
               className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#c9a85e] px-4 text-xs font-bold text-[#17140d] transition hover:bg-[#dfc786] disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Plus className="h-4 w-4" />
-              Tambah event
+              {isStaff ? "Ajukan event" : "Tambah event"}
             </button>
           </div>
         </header>
@@ -395,7 +400,7 @@ export default function AdminEventsPage() {
                   className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[#c9a85e] px-4 py-2.5 text-xs font-bold text-[#17140d] transition hover:bg-[#dfc786]"
                 >
                   <Plus className="h-4 w-4" />
-                  Tambah event
+                  {isStaff ? "Ajukan event" : "Tambah event"}
                 </button>
               )}
             </div>
@@ -493,7 +498,7 @@ export default function AdminEventsPage() {
                           </span>
                         </td>
                         <td className="px-5 py-4">
-                          <div className="flex justify-end gap-1">
+                          {!isStaff && <div className="flex justify-end gap-1">
                             <button
                               type="button"
                               onClick={() => openEditDialog(event)}
@@ -511,7 +516,7 @@ export default function AdminEventsPage() {
                             >
                               <Trash2 className="h-4 w-4" />
                             </button>
-                          </div>
+                          </div>}
                         </td>
                       </tr>
                     ))}
@@ -582,7 +587,7 @@ export default function AdminEventsPage() {
                           minute: "2-digit",
                         })}
                       </p>
-                      <div className="mt-2 flex gap-1">
+                      {!isStaff && <div className="mt-2 flex gap-1">
                         <button
                           type="button"
                           onClick={() => openEditDialog(event)}
@@ -600,7 +605,7 @@ export default function AdminEventsPage() {
                           <Trash2 className="h-3 w-3" />
                           Hapus
                         </button>
-                      </div>
+                      </div>}
                     </div>
                   </article>
                 ))}
@@ -639,10 +644,10 @@ export default function AdminEventsPage() {
               Informasi konser
             </p>
             <h2 id="event-dialog-title" className="mt-1 text-xl font-bold">
-              {eventEdit ? "Edit event" : "Tambah event"}
+              {eventEdit ? "Edit event" : isStaff ? "Ajukan event baru" : "Tambah event"}
             </h2>
             <p className="mt-1 pr-8 text-xs leading-5 text-[#817a6a]">
-              Lengkapi detail event. Poster menerima format JPG, PNG, atau WEBP hingga 5 MB.
+              {isStaff ? "Lengkapi detail event. Admin akan meninjau sebelum event ditambahkan." : "Lengkapi detail event. Poster menerima format JPG, PNG, atau WEBP hingga 5 MB."}
             </p>
 
             <form onSubmit={submitEvent} className="mt-5 space-y-4">
@@ -850,7 +855,7 @@ export default function AdminEventsPage() {
                   className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-[#c9a85e] px-5 text-xs font-bold text-[#17140d] transition hover:bg-[#dfc786] disabled:opacity-50"
                 >
                   {saving && <LoaderCircle className="h-4 w-4 animate-spin" />}
-                  {eventEdit ? "Simpan perubahan" : "Buat event"}
+                  {eventEdit ? "Simpan perubahan" : isStaff ? "Kirim permintaan" : "Buat event"}
                 </button>
               </div>
             </form>

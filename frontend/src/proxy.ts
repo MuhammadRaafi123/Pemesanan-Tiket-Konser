@@ -8,7 +8,7 @@ export function proxy(request: NextRequest) {
   if (pathname === "/" || pathname === "/landing") {
     if (isLoggedIn) {
       return NextResponse.redirect(
-        new URL(role === "admin" ? "/admin" : "/home", request.url),
+        new URL(["staff", "admin", "super_admin"].includes(role || "") ? "/admin" : "/home", request.url),
       );
     }
     return NextResponse.next();
@@ -20,7 +20,7 @@ export function proxy(request: NextRequest) {
       loginUrl.searchParams.set("next", pathname);
       return NextResponse.redirect(loginUrl);
     }
-    if (role === "admin") {
+    if (["staff", "admin", "super_admin"].includes(role || "")) {
       return NextResponse.redirect(new URL("/admin", request.url));
     }
   }
@@ -29,7 +29,7 @@ export function proxy(request: NextRequest) {
     if (!isLoggedIn) {
       return NextResponse.redirect(new URL("/login", request.url));
     }
-    if (role !== "admin") {
+    if (!["staff", "admin", "super_admin"].includes(role || "")) {
       return NextResponse.redirect(new URL("/home", request.url));
     }
   }

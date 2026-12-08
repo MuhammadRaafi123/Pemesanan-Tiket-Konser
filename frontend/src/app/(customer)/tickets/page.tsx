@@ -22,7 +22,7 @@ type TicketFilter = "all" | "active" | "used";
 
 export default function MyTicketsPage() {
   const [tickets, setTickets] = useState<UserTicket[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<TicketFilter>("all");
@@ -138,7 +138,7 @@ export default function MyTicketsPage() {
           ) : loadError ? (
             <div className="rounded-2xl border border-rose-200 bg-[#fffdf2] p-8 text-center">
               <p className="text-sm font-semibold text-rose-700">{loadError}</p>
-              <button type="button" onClick={() => { setLoading(true); setReloadKey((key) => key + 1); }} className="mt-4 rounded-lg bg-[#6264b5] px-4 py-2 text-xs font-bold text-white">Coba lagi</button>
+              <button type="button" onClick={() => { setReloadKey((key) => key + 1); }} className="mt-4 rounded-lg bg-[#6264b5] px-4 py-2 text-xs font-bold text-white">Coba lagi</button>
             </div>
           ) : tickets.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-[#c8b7db] bg-[#fffdf2] px-6 py-14 text-center">

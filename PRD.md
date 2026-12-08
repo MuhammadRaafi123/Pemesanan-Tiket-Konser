@@ -528,7 +528,16 @@ Bottom Navigation:
 | name | varchar |
 | email | varchar |
 | password | varchar |
-| role | enum(admin,customer) |
+| role | enum(customer,staff,admin,super_admin) |
+
+### Hak Akses Berdasarkan Role
+
+| Role | Tugas dan akses |
+|------|-----------------|
+| Customer | Melihat event, memesan dan membayar tiket, serta mengakses pesanan dan tiket miliknya. |
+| Staff | Melihat dashboard, artis, event, dan pesanan; melayani penjualan offline dan check-in; mengajukan penambahan artis/event untuk persetujuan admin. Tidak dapat mengubah katalog aktif atau mengelola akun. |
+| Admin | Mengelola artis, event, kategori tiket, pesanan, verifikasi pembayaran, dashboard, dan meninjau permintaan katalog dari staff. |
+| Super admin | Semua akses admin, ditambah melihat pengguna dan mengubah role akun. |
 
 ---
 

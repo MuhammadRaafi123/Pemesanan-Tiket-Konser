@@ -32,7 +32,7 @@ export default function AdminProfilePage() {
   const [profile, setProfile] = useState<User | null>(user);
   const [name, setName] = useState(user?.name ?? "");
   const [phone, setPhone] = useState(user?.phone ?? "");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [passwordSaving, setPasswordSaving] = useState(false);
   const [loadError, setLoadError] = useState("");
@@ -141,6 +141,13 @@ export default function AdminProfilePage() {
     .map((part) => part.charAt(0))
     .join("")
     .toUpperCase();
+  const role = profile?.role ?? user?.role ?? "admin";
+  const roleLabel = {
+    customer: "Pelanggan",
+    staff: "Petugas",
+    admin: "Admin",
+    super_admin: "Super admin",
+  }[role];
 
   if (loading) {
     return (
@@ -160,10 +167,10 @@ export default function AdminProfilePage() {
           Pengaturan akun
         </p>
         <h1 className="mt-1.5 text-2xl font-extrabold tracking-tight text-[#252a54] sm:text-[30px]">
-          Profil admin
+          Profil akun
         </h1>
         <p className="mt-1 text-sm text-[#9299b2]">
-          Kelola informasi akun dan pengaturan keamanan administrator.
+          Kelola informasi akun dan pengaturan keamanan.
         </p>
       </header>
 
@@ -185,11 +192,11 @@ export default function AdminProfilePage() {
               </span>
             </div>
             <h2 className="mt-4 max-w-full truncate text-lg font-extrabold text-[#252a54]">
-              {profile?.name || "Administrator"}
+              {profile?.name || "Pengguna"}
             </h2>
             <span className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#f2f1ff] px-3 py-1 text-[10px] font-bold text-[#5b54cc]">
               <ShieldCheck className="h-3.5 w-3.5" />
-              Administrator
+              {roleLabel}
             </span>
           </div>
 
@@ -218,7 +225,7 @@ export default function AdminProfilePage() {
           <div className="mt-5 rounded-2xl border border-emerald-100 bg-emerald-50/80 p-4">
             <div className="flex items-center gap-2 text-emerald-800">
               <ShieldCheck className="h-4 w-4 shrink-0" />
-              <p className="text-xs font-bold">Akun administrator</p>
+              <p className="text-xs font-bold">Role akun: {roleLabel}</p>
             </div>
             <p className="mt-1.5 text-[11px] leading-5 text-emerald-700">
               Akses dashboard admin diberikan sesuai peran akun yang terdaftar.
@@ -304,7 +311,7 @@ export default function AdminProfilePage() {
                     <ShieldCheck className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#7374d9]" />
                     <input
                       id="admin-profile-role"
-                      value="Administrator"
+                    value={roleLabel}
                       readOnly
                       className="h-12 w-full cursor-not-allowed rounded-xl border border-[#e5e8f1] bg-[#f1f4f9] pl-10 pr-3 text-sm font-semibold text-[#555d82] outline-none"
                     />

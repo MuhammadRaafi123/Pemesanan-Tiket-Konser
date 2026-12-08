@@ -53,7 +53,7 @@ export default function CustomerEventsPage() {
   const [query, setQuery] = useState("");
   const [genre, setGenre] = useState("Semua Genre");
   const [city, setCity] = useState("Semua Kota");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -170,7 +170,7 @@ export default function CustomerEventsPage() {
           ) : loadError ? (
             <div className="rounded-2xl border border-rose-200 bg-[#fffdf2] p-8 text-center">
               <p className="text-sm font-semibold text-rose-700">{loadError}</p>
-              <button type="button" onClick={() => { setLoading(true); setLoadError(""); setReloadKey((key) => key + 1); }} className="mt-4 rounded-lg bg-[#6264b5] px-4 py-2 text-xs font-bold text-white">Coba lagi</button>
+              <button type="button" onClick={() => { setLoadError(""); setReloadKey((key) => key + 1); }} className="mt-4 rounded-lg bg-[#6264b5] px-4 py-2 text-xs font-bold text-white">Coba lagi</button>
             </div>
           ) : (
             <EventGrid events={filteredEvents} variant="light" emptyTitle="Konser belum ditemukan" emptyDescription="Coba kata kunci atau filter kota yang berbeda." />

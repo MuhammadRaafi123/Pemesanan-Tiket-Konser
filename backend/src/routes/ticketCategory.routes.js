@@ -7,6 +7,7 @@ import {
   updateTicket,
   deleteTicket,
 } from "../controllers/ticketCategory.controller.js";
+import { scanTicket } from "../controllers/ticketScan.controller.js";
 
 import {
   authenticate,
@@ -23,9 +24,18 @@ import {
 import {
   createTicketSchema,
   updateTicketSchema,
+  scanTicketSchema,
 } from "../validators/ticket.validator.js";
 
 const router = express.Router();
+
+router.post(
+  "/scan",
+  authenticate,
+  authorize("staff", "admin", "super_admin"),
+  validate(scanTicketSchema),
+  scanTicket,
+);
 
 
 // GET ALL TICKETS
@@ -46,7 +56,7 @@ router.get(
 router.post(
   "/",
   authenticate,
-  authorize("admin"),
+  authorize("admin", "super_admin"),
   validate(createTicketSchema),
   createTicket
 );
@@ -56,7 +66,7 @@ router.post(
 router.put(
   "/:id",
   authenticate,
-  authorize("admin"),
+  authorize("admin", "super_admin"),
   validate(updateTicketSchema),
   updateTicket
 );
@@ -66,7 +76,7 @@ router.put(
 router.delete(
   "/:id",
   authenticate,
-  authorize("admin"),
+  authorize("admin", "super_admin"),
   deleteTicket
 );
 

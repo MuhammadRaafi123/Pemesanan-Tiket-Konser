@@ -32,7 +32,7 @@ export default function LoginForm() {
     try {
       const result = await loginUser(values);
       setAuth(result.user, result.token);
-      router.replace(result.user.role === "admin" ? "/admin" : "/home");
+      router.replace(["staff", "admin", "super_admin"].includes(result.user.role) ? "/admin" : "/home");
     } catch (error: unknown) {
       setServerError(
         getApiErrorMessage(error, "Login gagal. Silakan periksa email dan password."),

@@ -37,7 +37,7 @@ export default function AdminTicketsPage() {
   });
   const tickets = useMemo(() => ticketsQuery.data ?? [], [ticketsQuery.data]);
   const events = useMemo(() => eventsQuery.data ?? [], [eventsQuery.data]);
-  const loading = ticketsQuery.isPending || eventsQuery.isPending;
+  const loading = false;
   const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -155,7 +155,7 @@ export default function AdminTicketsPage() {
       <div className="mx-auto max-w-7xl">
         <header className="flex flex-col justify-between gap-5 border-b border-[rgba(201,168,94,0.12)] pb-6 sm:flex-row sm:items-end">
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#c9a85e]/70">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-blue-400">
               Admin · Manajemen tiket
             </p>
             <h1 className="mt-2 text-2xl font-extrabold tracking-tight sm:text-3xl">

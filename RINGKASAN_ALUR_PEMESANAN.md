@@ -4,10 +4,12 @@ Dokumen ini merangkum pembahasan mengenai fitur backend, verifikasi pembayaran t
 
 ## 1. Gambaran Sistem
 
-Aplikasi adalah sistem pemesanan tiket konser yang memiliki dua jenis pengguna:
+Aplikasi adalah sistem pemesanan tiket konser dengan empat role:
 
-- **Admin**: mengelola event, artis, kategori tiket, pesanan, pembayaran, dan laporan.
-- **Customer**: melihat event, memesan tiket, membayar, mengupload bukti pembayaran, dan melihat tiket.
+- **Customer**: melihat event, memesan tiket, membayar, mengupload bukti pembayaran, dan melihat tiket miliknya.
+- **Staff**: melihat dashboard dan data operasional, melayani pesanan offline serta check-in, dan mengajukan artis/event baru untuk ditinjau admin.
+- **Admin**: mengelola event, artis, kategori tiket, pesanan, pembayaran, laporan, serta menyetujui atau menolak permintaan staff.
+- **Super admin**: menjalankan tugas admin serta mengelola role akun pengguna.
 
 Backend menggunakan REST API, Express.js, dan Supabase.
 
@@ -21,7 +23,7 @@ Backend menggunakan REST API, Express.js, dan Supabase.
 - Forgot password
 - Reset password
 - Autentikasi menggunakan JWT
-- Role `admin` dan `customer`
+- Role `customer`, `staff`, `admin`, dan `super_admin`
 
 ### Artis
 

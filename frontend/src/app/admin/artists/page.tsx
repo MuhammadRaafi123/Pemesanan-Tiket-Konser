@@ -9,9 +9,11 @@ import { useToast } from "@/components/shared/ToastProvider";
 import { getApiErrorMessage } from "@/lib/apiError";
 import { resolveMediaUrl } from "@/lib/media";
 import { adminQueryDefaults, adminQueryKeys, fetchAdminArtistsList } from "@/features/admin/queries";
+import { useAuthStore } from "@/stores/authStore";
 
 export default function AdminArtistsPage() {
   const { success, error } = useToast();
+  const isStaff = useAuthStore((state) => state.user?.role === "staff");
   const queryClient = useQueryClient();
   const artistsQuery = useQuery({
     ...adminQueryDefaults,
@@ -19,7 +21,7 @@ export default function AdminArtistsPage() {
     queryFn: fetchAdminArtistsList,
   });
   const artists = useMemo(() => artistsQuery.data ?? [], [artistsQuery.data]);
-  const loading = artistsQuery.isPending;
+  const loading = false;
   const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -76,6 +78,9 @@ export default function AdminArtistsPage() {
       if (artistEdit) {
         await api.put(`/artists/${artistEdit.id}`, body);
         success("Data artis berhasil diperbarui.");
+      } else if (isStaff) {
+        await api.post("/catalog-requests/artists", body);
+        success("Permintaan penambahan artis sudah dikirim ke admin.");
       } else {
         await api.post("/artists", body);
         success("Artis berhasil ditambahkan.");
@@ -117,7 +122,7 @@ export default function AdminArtistsPage() {
               Kelola Artis
             </h1>
             <p className="mt-1 text-sm text-[#9299b2]">
-              Tambahkan profil artis yang tampil pada katalog konser.
+              {isStaff ? "Ajukan profil artis baru untuk ditinjau admin." : "Tambahkan profil artis yang tampil pada katalog konser."}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -127,7 +132,7 @@ export default function AdminArtistsPage() {
             </button>
             <button type="button" onClick={openCreate} className="inline-flex h-10 items-center gap-2 rounded-xl bg-gradient-to-r from-[#4f46e5] to-[#7c3aed] px-4 text-xs font-bold text-white shadow-[0_10px_24px_rgba(99,102,241,0.18)]">
               <Plus className="h-4 w-4" />
-              Tambah artis
+              {isStaff ? "Ajukan artis" : "Tambah artis"}
             </button>
           </div>
         </header>
@@ -167,14 +172,14 @@ export default function AdminArtistsPage() {
                     <p className="mt-1 line-clamp-2 text-xs leading-5 text-[#9299b2]">{artist.description || "Belum ada deskripsi."}</p>
                   </div>
                 </div>
-                <div className="flex items-center justify-end gap-1 border-t border-[#edf0f7] px-3 py-2">
+                {!isStaff && <div className="flex items-center justify-end gap-1 border-t border-[#edf0f7] px-3 py-2">
                   <button type="button" onClick={() => openEdit(artist)} className="inline-flex h-9 items-center gap-2 rounded-lg px-3 text-xs font-bold text-[#6262d8] hover:bg-[#f2f1ff]">
                     <Pencil className="h-3.5 w-3.5" />Edit
                   </button>
                   <button type="button" onClick={() => void deleteArtist(artist)} disabled={saving} className="inline-flex h-9 items-center gap-2 rounded-lg px-3 text-xs font-bold text-rose-500 hover:bg-rose-50 disabled:opacity-50">
                     <Trash2 className="h-3.5 w-3.5" />Hapus
                   </button>
-                </div>
+                </div>}
               </article>
             ))}
           </div>
@@ -187,7 +192,7 @@ export default function AdminArtistsPage() {
             <div className="flex items-center justify-between border-b border-[#edf0f7] px-5 py-4">
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#6262d8]">Katalog artis</p>
-                <h2 className="mt-1 text-lg font-bold text-[#252a54]">{artistEdit ? "Edit artis" : "Tambah artis"}</h2>
+                <h2 className="mt-1 text-lg font-bold text-[#252a54]">{artistEdit ? "Edit artis" : isStaff ? "Ajukan artis baru" : "Tambah artis"}</h2>
               </div>
               <button type="button" onClick={() => setDialogOpen(false)} className="rounded-lg p-2 text-[#9299b2] hover:bg-[#f5f6ff]" aria-label="Tutup">
                 <X className="h-5 w-5" />
@@ -218,7 +223,7 @@ export default function AdminArtistsPage() {
                 <button type="button" onClick={() => setDialogOpen(false)} className="h-10 rounded-xl border border-[#e4e7f2] px-4 text-xs font-bold text-[#9299b2]">Batal</button>
                 <button type="submit" disabled={saving} className="inline-flex h-10 items-center gap-2 rounded-xl bg-gradient-to-r from-[#4f46e5] to-[#7c3aed] px-4 text-xs font-bold text-white disabled:opacity-50">
                   {saving && <LoaderCircle className="h-4 w-4 animate-spin" />}
-                  {artistEdit ? "Simpan perubahan" : "Tambah artis"}
+                  {artistEdit ? "Simpan perubahan" : isStaff ? "Kirim permintaan" : "Tambah artis"}
                 </button>
               </div>
             </form>

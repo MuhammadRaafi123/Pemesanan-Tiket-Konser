@@ -18,7 +18,7 @@ export default function SingleOrderPage() {
   const id = params.id as string;
 
   const [order, setOrder] = useState<Order | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [now, setNow] = useState(0);
 

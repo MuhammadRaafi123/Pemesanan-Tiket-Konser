@@ -22,7 +22,7 @@ export default function ArtistDetailPage() {
   const hydrated = useAuthStore((state) => state.hydrated);
 
   const [artist, setArtist] = useState<Artist | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     if (hydrated && user && !pathname.startsWith("/home/")) {

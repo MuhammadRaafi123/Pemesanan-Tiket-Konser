@@ -19,6 +19,7 @@ import { resolveMediaUrl } from "@/lib/media";
 import { fetchAdminOrders, getAdminOrderPayment, type AdminOrder } from "@/features/orders/adminApi";
 import type { ApiResponse } from "@/types/api";
 import { adminQueryDefaults, adminQueryKeys } from "@/features/admin/queries";
+import { useAuthStore } from "@/stores/authStore";
 
 type OrderStatusFilter = "all" | AdminOrder["status"];
 
@@ -48,6 +49,7 @@ function paymentLabel(method?: string) {
 
 export default function AdminOrdersPage() {
   const { success, error } = useToast();
+  const role = useAuthStore((state) => state.user?.role);
   const queryClient = useQueryClient();
   const ordersQuery = useQuery({
     ...adminQueryDefaults,
@@ -56,7 +58,7 @@ export default function AdminOrdersPage() {
     refetchInterval: 3000,
   });
   const orders = useMemo(() => ordersQuery.data ?? [], [ordersQuery.data]);
-  const loading = ordersQuery.isPending;
+  const loading = false;
   const [updatingId, setUpdatingId] = useState<number | string | null>(null);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<OrderStatusFilter>("all");
@@ -132,7 +134,11 @@ export default function AdminOrdersPage() {
   );
 
   const renderPaymentActions = (order: AdminOrder) => {
+    if (role === "staff") return null;
     const payment = getAdminOrderPayment(order);
+    // Midtrans payments are approved from the verified gateway notification;
+    // admins should not manually approve or reject those transactions.
+    if (payment?.payment_method === "midtrans_snap") return null;
     if (order.status !== "pending" || payment?.status !== "pending") return null;
     const isUpdating = updatingId === order.id;
     return (
@@ -168,7 +174,7 @@ export default function AdminOrdersPage() {
       <div className="mx-auto max-w-7xl">
         <header className="flex flex-col justify-between gap-5 border-b border-[rgba(201,168,94,0.12)] pb-6 sm:flex-row sm:items-end">
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#c9a85e]/70">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-blue-400">
               Admin · Transaksi
             </p>
             <h1 className="mt-2 text-2xl font-extrabold tracking-tight sm:text-3xl">
@@ -319,6 +325,8 @@ export default function AdminOrdersPage() {
                             <p className="text-xs capitalize text-[#d8d1c1]">
                               {paymentLabel(payment?.payment_method)}
                             </p>
+                            {payment?.status === "approved" && <p className="mt-1 text-[10px] font-semibold text-emerald-300">Pembayaran berhasil</p>}
+                            {payment?.status === "pending" && <p className="mt-1 text-[10px] text-amber-300">Menunggu pembayaran</p>}
                             {payment?.payer_name && <p className="mt-1 text-[10px] text-[#aaa69b]">Pengirim: {payment.payer_name}</p>}
                             {payment?.transaction_reference && <p className="mt-1 max-w-52 truncate text-[10px] text-[#aaa69b]" title={payment.transaction_reference}>Ref: {payment.transaction_reference}</p>}
                             {payment?.paid_amount != null && <p className="mt-1 text-[10px] text-[#aaa69b]">Dibayar: {formatCurrency(Number(payment.paid_amount))}</p>}
@@ -383,6 +391,8 @@ export default function AdminOrdersPage() {
                             Pembayaran
                           </p>
                           <p className="mt-1 capitalize">{paymentLabel(payment?.payment_method)}</p>
+                          {payment?.status === "approved" && <p className="mt-1 text-[11px] font-semibold text-emerald-300">Pembayaran berhasil</p>}
+                          {payment?.status === "pending" && <p className="mt-1 text-[11px] text-amber-300">Menunggu pembayaran</p>}
                           {payment?.payer_name && <p className="mt-1 text-[11px] text-[#aaa69b]">Pengirim: {payment.payer_name}</p>}
                           {payment?.transaction_reference && <p className="mt-1 break-all text-[11px] text-[#aaa69b]">Ref: {payment.transaction_reference}</p>}
                           {payment?.paid_amount != null && <p className="mt-1 text-[11px] text-[#aaa69b]">Dibayar: {formatCurrency(Number(payment.paid_amount))}</p>}

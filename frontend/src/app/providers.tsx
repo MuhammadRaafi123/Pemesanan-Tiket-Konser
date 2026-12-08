@@ -4,10 +4,11 @@ import { useEffect } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient";
 import { ToastProvider } from "@/components/shared/ToastProvider";
-import { SplashScreen } from "@/components/shared/SplashScreen";
 import { PageTransition } from "@/components/shared/PageTransition";
 import { useAuthStore } from "@/stores/authStore";
-import { usePathname } from "next/navigation";
+import api from "@/lib/axios";
+import type { ApiResponse } from "@/types/api";
+import type { User } from "@/features/auth/types";
 
 interface ProvidersProps {
   children: React.ReactNode;
@@ -15,11 +16,24 @@ interface ProvidersProps {
 
 export default function Providers({ children }: ProvidersProps) {
   const initializeAuth = useAuthStore((state) => state.initializeAuth);
-  const pathname = usePathname();
+  const token = useAuthStore((state) => state.token);
+  const setUser = useAuthStore((state) => state.setUser);
 
   useEffect(() => {
     initializeAuth();
   }, [initializeAuth]);
+
+  useEffect(() => {
+    if (!token) return;
+    api.get<ApiResponse<User>>("/auth/profile")
+      .then((response) => {
+        if (response.data.data) setUser(response.data.data);
+      })
+      .catch(() => {
+        // The API interceptor handles expired sessions; transient network
+        // errors should not block the page from opening.
+      });
+  }, [token, setUser]);
 
   useEffect(() => {
     // Scroll-reveal styles stay disabled until hydration so server-rendered
@@ -31,7 +45,6 @@ export default function Providers({ children }: ProvidersProps) {
   return (
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
-        {pathname !== "/splash" && <SplashScreen duration={1800} showOnce={false} />}
         <PageTransition>{children}</PageTransition>
       </ToastProvider>
     </QueryClientProvider>

@@ -10,6 +10,12 @@ import {
 
 import { generateQRCode } from "../utils/generateQRCode.js";
 
+const LOCAL_PAYMENT_METHODS = new Set([
+  "BCA", "BRI", "BNI", "MANDIRI", "CIMB", "PERMATA",
+  "BCA_VA", "BRI_VA", "BNI_VA", "MANDIRI_VA", "PERMATA_VA",
+  "GOPAY", "DANA", "OVO", "SHOPEEPAY", "LINKAJA", "QRIS",
+]);
+
 const midtransConfig = () => {
   const serverKey = process.env.MIDTRANS_SERVER_KEY;
   if (!serverKey) throw new Error("MIDTRANS_SERVER_KEY belum dikonfigurasi");
@@ -549,7 +555,7 @@ export const getPaymentByOrderId = async (
     // =========================================
 
     if (
-      req.user.role !== "admin" &&
+      !["admin", "super_admin"].includes(req.user.role) &&
       order.user_id !== req.user.id
     ) {
       return errorResponse(

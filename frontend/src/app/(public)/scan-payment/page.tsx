@@ -19,7 +19,7 @@ function ScanPaymentContent() {
   const invalidQr = !token;
   const [order, setOrder] = useState<LocalPaymentPreview | null>(null);
   const [selectedMethod, setSelectedMethod] = useState("BCA");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [paying, setPaying] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 

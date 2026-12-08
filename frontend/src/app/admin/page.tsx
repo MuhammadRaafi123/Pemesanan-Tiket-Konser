@@ -42,7 +42,7 @@ export default function AdminPage() {
     queryFn: fetchAdminDashboardData,
   });
   const dashboard: AdminDashboardData | null = dashboardQuery.data ?? null;
-  const loading = dashboardQuery.isPending;
+  const loading = false;
   const [chartMode, setChartMode] = useState<"new" | "accumulated">("new");
   const loadError = dashboardQuery.error
     ? getApiErrorMessage(

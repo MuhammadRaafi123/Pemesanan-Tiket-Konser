@@ -163,8 +163,8 @@ export default function PaymentPage() {
           </div>
           {canPay ? (
             <aside className="space-y-5 rounded-[28px] border border-white bg-white p-5 shadow-[0_18px_60px_-44px_rgba(67,45,126,.3)] sm:p-7 lg:sticky lg:top-24">
-              <div><p className="text-[10px] font-bold uppercase tracking-[.2em] text-[#7048e8]">Midtrans Snap</p><h2 className="mt-1 text-xl font-bold">Pilih pembayaran</h2><p className="mt-2 text-xs leading-5 text-[#817994]">Bayar dengan metode yang tersedia di halaman checkout Midtrans.</p></div>
-              <div className="rounded-xl border border-[#eeeaf6] bg-[#f8f6ff] p-4 text-xs leading-5 text-[#51486c]">Pembayaran diproses aman oleh Midtrans. Tiket aktif otomatis setelah pembayaran terverifikasi.</div>
+              <div><p className="text-[10px] font-bold uppercase tracking-[.2em] text-[#7048e8]">Midtrans Snap</p><h2 className="mt-1 text-xl font-bold">Pilih pembayaran</h2><p className="mt-2 text-xs leading-5 text-[#817994]">Pilih metode pembayaran yang tersedia di checkout Midtrans.</p></div>
+              <div className="rounded-xl border border-[#eeeaf6] bg-[#f8f6ff] p-4 text-xs leading-5 text-[#51486c]">Tiket aktif otomatis setelah Midtrans mengonfirmasi pembayaran berhasil.</div>
               <button type="button" disabled={preparingCheckout} onClick={() => void startPayment()} className="flex w-full items-center justify-center gap-2 rounded-full bg-[#7048e8] px-5 py-3.5 text-sm font-bold text-white transition hover:bg-[#5c36d2] disabled:cursor-wait disabled:opacity-60">{preparingCheckout ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}{preparingCheckout ? "Menyiapkan checkout..." : "Bayar dengan Midtrans"}</button>
             </aside>
           ) : order.payment && pending ? (

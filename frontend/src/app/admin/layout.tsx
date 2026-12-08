@@ -14,6 +14,8 @@ import {
   Music2,
   Ticket,
   Users,
+  ScanLine,
+  ClipboardCheck,
   X,
 } from "lucide-react";
 import { useAuthStore } from "@/stores/authStore";
@@ -23,17 +25,29 @@ const NAV_GROUPS = [
   {
     label: "Ringkasan",
     items: [
-      { href: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
+      { href: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true, roles: ["staff", "admin", "super_admin"] },
     ],
   },
   {
     label: "Operasional",
     items: [
-      { href: "/admin/artists", label: "Artis", icon: Mic2, exact: false },
-      { href: "/admin/events", label: "Event", icon: Music2, exact: false },
-      { href: "/admin/orders", label: "Pesanan", icon: BarChart3, exact: false },
-      { href: "/admin/tickets", label: "Tiket", icon: Ticket, exact: false },
-      { href: "/admin/users", label: "Pengguna", icon: Users, exact: false },
+      { href: "/admin/artists", label: "Artis", icon: Mic2, exact: false, roles: ["staff", "admin", "super_admin"] },
+      { href: "/admin/events", label: "Event", icon: Music2, exact: false, roles: ["staff", "admin", "super_admin"] },
+      { href: "/admin/orders", label: "Kelola pesanan", icon: BarChart3, exact: false, roles: ["staff", "admin", "super_admin"] },
+      { href: "/admin/tickets", label: "Tiket", icon: Ticket, exact: false, roles: ["admin", "super_admin"] },
+      { href: "/admin/scan", label: "Scan tiket", icon: ScanLine, exact: false, roles: ["staff", "admin", "super_admin"] },
+    ],
+  },
+  {
+    label: "Manajemen akses",
+    items: [
+      { href: "/admin/users", label: "Pengguna", icon: Users, exact: false, roles: ["admin", "super_admin"] },
+    ],
+  },
+  {
+    label: "Persetujuan",
+    items: [
+      { href: "/admin/requests", label: "Permintaan staff", icon: ClipboardCheck, exact: false, roles: ["admin", "super_admin"] },
     ],
   },
 ];
@@ -46,10 +60,18 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const [mobileOpen, setMobileOpen] = useState(false);
 
   useEffect(() => {
-    if (hydrated && (!user || user.role !== "admin")) {
+    if (hydrated && (!user || !["staff", "admin", "super_admin"].includes(user.role))) {
       router.replace("/home");
     }
   }, [hydrated, user, router]);
+
+  useEffect(() => {
+    const staffPaths = ["/admin/artists", "/admin/events", "/admin/orders", "/admin/scan", "/admin/profile"];
+    const canStaffOpenPath = pathname === "/admin" || staffPaths.some((path) => pathname === path || pathname.startsWith(`${path}/`));
+    if (hydrated && user?.role === "staff" && !canStaffOpenPath) {
+      router.replace("/admin");
+    }
+  }, [hydrated, pathname, user, router]);
 
   if (!hydrated || !user) {
     return (
@@ -61,6 +83,11 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   const isActive = (href: string, exact?: boolean) =>
     exact ? pathname === href : pathname.startsWith(href);
+  const roleLabel = user.role === "super_admin" ? "Super admin" : user.role === "staff" ? "Petugas" : "Admin";
+  const visibleNavGroups = NAV_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => item.roles.includes(user.role)),
+  })).filter((group) => group.items.length > 0);
 
   return (
     <div className="admin-theme flex min-h-screen bg-[#f4f7ff] text-[#1d2550]">
@@ -91,7 +118,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               </span>
               <span className="min-w-0">
                 <span className="block truncate text-[15px] font-extrabold tracking-tight text-[#252a54]">Tixora</span>
-                <span className="mt-0.5 block text-[9px] font-bold uppercase tracking-[0.18em] text-[#9299b2]">Admin workspace</span>
+                <span className="mt-0.5 block text-[9px] font-bold uppercase tracking-[0.18em] text-[#9299b2]">{roleLabel} workspace</span>
               </span>
             </Link>
           )}
@@ -120,8 +147,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </div>
 
         {/* Nav */}
-        <nav aria-label="Navigasi admin" className="flex-1 space-y-6 overflow-y-auto px-3 py-6">
-          {NAV_GROUPS.map(({ label: groupLabel, items }) => (
+        <nav aria-label={`Navigasi ${roleLabel}`} className="flex-1 space-y-6 overflow-y-auto px-3 py-6">
+          {visibleNavGroups.map(({ label: groupLabel, items }) => (
             <div key={groupLabel}>
               {!collapsed && (
                 <p className="mb-2 px-3 text-[9px] font-extrabold uppercase tracking-[0.2em] text-[#a1a8c4]">
@@ -151,10 +178,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                       }`}>
                         <Icon className="h-[17px] w-[17px]" />
                       </span>
-                      {!collapsed && <span className="truncate">{label}</span>}
+                      {!collapsed && <span className="truncate">{href === "/admin/users" && user.role === "super_admin" ? "Pengguna & Role" : label}</span>}
                       {collapsed && (
                         <span className="pointer-events-none absolute left-full z-50 ml-3 hidden whitespace-nowrap rounded-lg bg-[#252a54] px-2.5 py-1.5 text-xs font-medium text-white shadow-xl group-hover:block">
-                          {label}
+                        {href === "/admin/users" && user.role === "super_admin" ? "Pengguna & Role" : label}
                         </span>
                       )}
                     </Link>
@@ -214,7 +241,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             <Menu className="h-5 w-5" />
           </button>
           <Image src="/tixora1.png" alt="Tixora" width={80} height={40} className="h-6 w-auto" />
-          <span className="ml-auto rounded-full bg-[#f2f1ff] px-2.5 py-1 text-[9px] font-bold uppercase tracking-[0.16em] text-[#6262d8]">Admin</span>
+          <span className="ml-auto rounded-full bg-[#f2f1ff] px-2.5 py-1 text-[9px] font-bold uppercase tracking-[0.16em] text-[#6262d8]">{roleLabel}</span>
         </header>
 
         <main className="min-w-0 flex-1 overflow-auto">

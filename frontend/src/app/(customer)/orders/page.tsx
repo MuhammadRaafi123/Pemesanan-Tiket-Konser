@@ -32,7 +32,7 @@ const FILTERS = [
 export default function OrdersPage() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [selectedStatus, setSelectedStatus] = useState<string>("all");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
   const [now, setNow] = useState(0);
@@ -139,7 +139,7 @@ export default function OrdersPage() {
               <div className="text-center">
                 <button
                   type="button"
-                  onClick={() => { setLoading(true); setLoadError(""); setReloadKey((key) => key + 1); }}
+                  onClick={() => { setLoadError(""); setReloadKey((key) => key + 1); }}
                   className="rounded-lg bg-[#6264b5] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#51539f]"
                 >
                   Coba lagi

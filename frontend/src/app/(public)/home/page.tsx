@@ -145,7 +145,7 @@ function DiscoveryCard({ event, isMember }: { event: Event; isMember: boolean })
 export default function HomePage() {
   const user = useAuthStore((state) => state.user);
   const [events, setEvents] = useState<Event[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
   const [city, setCity] = useState("all");
@@ -158,7 +158,6 @@ export default function HomePage() {
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
     fetchEvents({ limit: 100, status: "open", sort: "popular" })
       .then((items) => {
         if (active) {

@@ -16,7 +16,7 @@ export function EventSetlist({ event }: EventSetlistProps) {
   const pathname = usePathname();
   const artistPath = pathname.startsWith("/home/") ? "/home/artists" : "/artists";
   const [songs, setSongs] = useState<SetlistEntry[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     let active = true;

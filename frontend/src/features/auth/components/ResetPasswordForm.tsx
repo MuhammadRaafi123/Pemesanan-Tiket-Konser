@@ -45,7 +45,7 @@ export default function ResetPasswordForm({ token }: ResetPasswordFormProps) {
   };
 
   const inputWrap = (hasError: boolean) =>
-    `flex items-center gap-3 rounded-lg border bg-white px-4 py-3.5 transition-all duration-300 focus-within:ring-2 ${
+    `flex items-center gap-3 rounded-[14px] border bg-white px-4 py-3.5 transition-all duration-300 focus-within:ring-2 ${
       hasError
         ? "border-red-500/40 focus-within:border-red-500/60 focus-within:ring-red-500/10"
         : "border-[#d9d6e2] focus-within:border-[#6264b5]/70 focus-within:ring-[#6264b5]/20"
@@ -76,7 +76,7 @@ export default function ResetPasswordForm({ token }: ResetPasswordFormProps) {
       {serverError ? (
         <div
           role="alert"
-          className="flex items-start gap-3 rounded-lg border border-red-600/20 bg-red-50 px-4 py-3 text-sm leading-6 text-red-700"
+          className="flex items-start gap-3 rounded-[14px] border border-red-600/20 bg-red-50 px-4 py-3 text-sm leading-6 text-red-700"
         >
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{serverError}</span>

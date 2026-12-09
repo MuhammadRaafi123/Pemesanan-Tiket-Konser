@@ -57,7 +57,7 @@ export default function LoginForm() {
         <label htmlFor="email" className="block text-sm font-semibold text-[#071653]">
           Email
         </label>
-        <div className={`flex items-center gap-3 rounded-lg border bg-white px-4 py-3.5 transition-all duration-300 focus-within:ring-2 ${
+        <div className={`flex items-center gap-3 rounded-[14px] border bg-white px-4 py-3.5 transition-all duration-300 focus-within:ring-2 ${
           errors.email
             ? "border-red-500/40 focus-within:border-red-500/60 focus-within:ring-red-500/10"
             : "border-[#e8e5ef] focus-within:border-[#6264b5]/70 focus-within:ring-[#6264b5]/20"
@@ -89,7 +89,7 @@ export default function LoginForm() {
             Lupa password?
           </Link>
         </div>
-        <div className={`flex items-center gap-3 rounded-lg border bg-white px-4 py-3.5 transition-all duration-300 focus-within:ring-2 ${
+        <div className={`flex items-center gap-3 rounded-[14px] border bg-white px-4 py-3.5 transition-all duration-300 focus-within:ring-2 ${
           errors.password
             ? "border-red-500/40 focus-within:border-red-500/60 focus-within:ring-red-500/10"
             : "border-[#e8e5ef] focus-within:border-[#6264b5]/70 focus-within:ring-[#6264b5]/20"

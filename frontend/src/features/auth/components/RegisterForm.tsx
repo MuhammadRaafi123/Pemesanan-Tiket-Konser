@@ -124,7 +124,7 @@ export default function RegisterForm() {
 
   /* Reusable futuristic input wrapper */
   const inputWrap = (fieldName: string, hasError: boolean) =>
-    `group/input relative flex items-center gap-3 rounded-lg border px-4 py-3.5 transition-all duration-300 ${
+    `group/input relative flex items-center gap-3 rounded-[14px] border px-4 py-3.5 transition-all duration-300 ${
       hasError
         ? "border-red-500/30 bg-red-500/[0.04] shadow-[0_0_20px_rgba(239,68,68,0.06)]"
         : focusedField === fieldName

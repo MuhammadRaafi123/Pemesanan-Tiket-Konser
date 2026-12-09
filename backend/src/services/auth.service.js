@@ -386,6 +386,8 @@ export const forgotPasswordUser =
 
     const resetUrl =
       `${process.env.FRONTEND_URL}/forgot-password?token=${encodeURIComponent(resetToken)}`;
+    const mobileResetUrl =
+      `${process.env.MOBILE_APP_SCHEME || "mobile"}://forgot-password?token=${encodeURIComponent(resetToken)}`;
 
 
     await mailer.sendMail({
@@ -424,6 +426,12 @@ export const forgotPasswordUser =
               "
             >
               Reset Password
+            </a>
+          </p>
+
+          <p>
+            <a href="${mobileResetUrl}">
+              Atur ulang password melalui aplikasi Tixora
             </a>
           </p>
 

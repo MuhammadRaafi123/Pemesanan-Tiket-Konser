@@ -1,0 +1,201 @@
+import { Platform } from 'react-native';
+import Constants from 'expo-constants';
+
+function getLocalApiUrl() {
+  if (Platform.OS === 'web') {
+    const hostname = typeof window === 'undefined' ? 'localhost' : window.location.hostname;
+    return `http://${hostname}:5000/api`;
+  }
+
+  const packagerHost = Constants.expoConfig?.hostUri?.split(':')[0];
+  if (packagerHost && packagerHost !== 'localhost' && packagerHost !== '127.0.0.1') {
+    return `http://${packagerHost}:5000/api`;
+  }
+
+  return Platform.OS === 'android' ? 'http://10.0.2.2:5000/api' : 'http://localhost:5000/api';
+}
+
+export const API_BASE = (process.env.EXPO_PUBLIC_API_URL || process.env.NEXT_PUBLIC_API_URL || getLocalApiUrl()).replace(/\/$/, '');
+
+let authToken: string | null = null;
+
+export function setAuthToken(token: string | null) {
+  authToken = token;
+}
+
+export function isAuthenticated() {
+  return Boolean(authToken);
+}
+
+async function apiPost<T>(path: string, payload: unknown): Promise<T> {
+  const url = `${API_BASE}${path}`;
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+      },
+      body: JSON.stringify(payload),
+    });
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : 'Koneksi ditolak';
+    throw new Error(`Tidak dapat menghubungi ${API_BASE}. ${reason}`);
+  }
+
+  let json: { data?: T; message?: string } | null;
+  try {
+    json = await response.json();
+  } catch {
+    throw new Error(`Respons API tidak valid (${path})`);
+  }
+
+  if (!response.ok) {
+    throw new Error(json?.message || `API ${response.status} saat memproses ${path}`);
+  }
+  if (!json || !Object.prototype.hasOwnProperty.call(json, 'data')) {
+    throw new Error(`Format respons API tidak sesuai (${path})`);
+  }
+  return json.data as T;
+}
+
+export type AuthUser = {
+  id: string | number;
+  name: string;
+  email: string;
+  phone?: string | null;
+  role: string;
+};
+
+export type LoginResult = { user: AuthUser; token: string };
+
+export function loginUser(payload: { email: string; password: string }) {
+  return apiPost<LoginResult>('/auth/login', payload);
+}
+
+export function registerUser(payload: {
+  name: string;
+  email: string;
+  password: string;
+  phone?: string;
+}) {
+  return apiPost<AuthUser>('/auth/register', payload);
+}
+
+export function forgotPassword(email: string) {
+  return apiPost<null>('/auth/forgot-password', { email });
+}
+
+export function resetPassword(token: string, newPassword: string) {
+  return apiPost<null>('/auth/reset-password', {
+    token,
+    new_password: newPassword,
+  });
+}
+
+export async function apiGet<T>(path: string): Promise<T> {
+  const url = `${API_BASE}${path}`;
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      headers: authToken ? { Authorization: `Bearer ${authToken}` } : undefined,
+    });
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : 'Koneksi ditolak';
+    throw new Error(`Tidak dapat menghubungi ${API_BASE}. ${reason}`);
+  }
+  if (!response.ok) throw new Error(`API ${response.status} saat memuat ${path}`);
+  const json = await response.json();
+  if (!json || !Object.prototype.hasOwnProperty.call(json, 'data')) {
+    throw new Error(`Format respons API tidak sesuai (${path})`);
+  }
+  return json.data as T;
+}
+
+export function mediaUrl(path?: string | null) {
+  if (!path) return undefined;
+  if (/^https?:\/\//i.test(path)) return path;
+  try { return `${new URL(API_BASE).origin}${path.startsWith('/') ? path : `/${path}`}`; }
+  catch { return undefined; }
+}
+
+export function rupiah(value?: number) {
+  return value == null ? 'Cek detail' : new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(value);
+}
+
+export function dateLabel(value?: string) {
+  if (!value) return 'Jadwal segera';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }).format(date);
+}
+
+export function timeLabel(value?: string) {
+  if (!value) return '';
+  const match = /T(\d{2}:\d{2})/.exec(value);
+  return match?.[1] || value.slice(0, 5);
+}
+
+export type ConcertEvent = { id: number | string; slug?: string; title: string; description?: string; event_date: string; start_time?: string; doors_open?: string; location?: string; venue?: string; poster?: string; status?: string; genre?: string; min_price?: number; featured?: boolean; total_remaining?: number; min_age?: number; dress_code?: string | null; highlights?: string[]; artists?: { id?: number | string; name: string; photo?: string }; artists_list?: { id?: number | string; slug?: string; name: string; photo?: string; genre?: string }[]; artist_names?: string[]; ticket_categories?: { id: number | string; category_name: string; price: number; remaining?: number; perks?: string[] }[] };
+export type Artist = { id: number | string; slug?: string; name: string; photo?: string; genre?: string; description?: string; upcomingEventsCount?: number; events?: ConcertEvent[] };
+
+type DbEvent = ConcertEvent & {
+  artists?: { id: number | string; name: string; photo?: string; genre?: string } | null;
+  performances?: { artist_id: number | string; sort_order: number; artist?: { id: number | string; name: string; photo?: string; genre?: string } | null }[];
+  ticket_categories?: { id: number | string; category_name: string; price: number; quota: number; remaining: number; reserved?: number; perks?: string[] }[];
+};
+type DummyEvent = Omit<ConcertEvent, 'location' | 'artists' | 'ticket_categories'> & {
+  slug: string;
+  location?: { name?: string; city?: string; province?: string } | null;
+  location_label?: string | null;
+  artists?: { id: number | string; slug?: string; name: string; photo?: string; genre?: string }[];
+  ticket_categories?: { id: number | string; name: string; price: number; quota: number; remaining: number; reserved?: number; perks?: string[] }[];
+};
+
+function currentStatus(status?: string, eventDate?: string) {
+  return status === 'open' && eventDate && new Date(eventDate).getTime() <= Date.now() ? 'closed' : status || 'open';
+}
+
+export function mapDatabaseEvent(event: DbEvent): ConcertEvent {
+  const performers = (event.performances || []).slice().sort((a, b) => a.sort_order - b.sort_order).map((row) => row.artist).filter((artist): artist is NonNullable<typeof artist> => Boolean(artist));
+  const artists = performers.length ? performers : event.artists ? [event.artists] : [];
+  const categories = event.ticket_categories || [];
+  return { ...event, slug: String(event.id), status: currentStatus(event.status, event.event_date), artists: artists[0], artists_list: artists.map((artist) => ({ ...artist, slug: `db-artist-${artist.id}` })), artist_names: artists.map((artist) => artist.name), min_price: categories.length ? Math.min(...categories.map((item) => Number(item.price))) : event.min_price, ticket_categories: categories };
+}
+
+export function mapDummyEvent(event: DummyEvent): ConcertEvent {
+  const artists = (event.artists || []).map(({ id, slug, name, photo, genre }) => ({ id, slug, name, photo, genre }));
+  const categories = (event.ticket_categories || []).map(({ id, name, ...category }) => ({ id, category_name: name, ...category }));
+  const place = event.location_label || [event.location?.city, event.location?.province].filter(Boolean).join(', ');
+  return { ...event, status: currentStatus(event.status, event.event_date), location: place, venue: event.location?.name, artists: artists[0], artists_list: artists, artist_names: event.artist_names || artists.map((artist) => artist.name), ticket_categories: categories };
+}
+
+export async function fetchEvents(): Promise<ConcertEvent[]> {
+  const data = await apiGet<DbEvent[]>('/events');
+  return (Array.isArray(data) ? data : []).map(mapDatabaseEvent);
+}
+
+export async function fetchArtists(): Promise<Artist[]> {
+  const data = await apiGet<{ items?: any[] }>('/dummy/artists?limit=100');
+  return (data?.items || []).map((artist) => ({ id: artist.id, slug: artist.slug, name: artist.name, photo: artist.photo, genre: artist.genre, description: artist.description, upcomingEventsCount: artist.upcoming_event_count }));
+}
+
+export async function fetchEventById(id: string): Promise<ConcertEvent | null> {
+  if (/^\d+$/.test(id)) {
+    try { return mapDatabaseEvent(await apiGet<DbEvent>(`/events/${id}`)); }
+    catch { if (Number(id) < 900000) return null; }
+  }
+  try { return mapDummyEvent(await apiGet<DummyEvent>(`/dummy/events/${id}`)); }
+  catch { return null; }
+}
+
+export async function fetchArtistById(id: string): Promise<Artist | null> {
+  const dbId = /^db-artist-(\d+)$/.exec(id)?.[1];
+  if (dbId) {
+    const [artist, eventList] = await Promise.all([apiGet<any>(`/artists/${dbId}`), apiGet<DbEvent[]>('/events')]);
+    const events = (eventList || []).filter((event) => event.performances?.some((performance) => String(performance.artist_id) === dbId)).map(mapDatabaseEvent);
+    return { ...artist, slug: id, events, upcomingEventsCount: events.filter((event) => event.status === 'open').length };
+  }
+  const artist = await apiGet<any>(`/dummy/artists/${id}`);
+  return { id: artist.id, slug: artist.slug, name: artist.name, photo: artist.photo, genre: artist.genre, description: artist.description, upcomingEventsCount: artist.upcoming_event_count, events: (artist.events || []).map(mapDummyEvent) };
+}

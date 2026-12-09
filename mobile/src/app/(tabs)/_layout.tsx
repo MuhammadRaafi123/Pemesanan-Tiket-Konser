@@ -1,0 +1,134 @@
+import { router, Slot, usePathname } from 'expo-router';
+import { useEffect, useRef } from 'react';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import Svg, { Path } from 'react-native-svg';
+
+const tabs = [
+  { label: 'Beranda', href: '/', icon: 'home' },
+  { label: 'Event', href: '/explore', icon: 'event' },
+  { label: 'Artis', href: '/artists', icon: 'artist' },
+] as const;
+
+type TabIconName = (typeof tabs)[number]['icon'];
+
+function NavigationTab({ tab, selected, onPress }: { tab: (typeof tabs)[number]; selected: boolean; onPress: () => void }) {
+  const selection = useRef(new Animated.Value(selected ? 1 : 0)).current;
+  const interaction = useRef(new Animated.Value(0)).current;
+  const hovered = useRef(false);
+
+  useEffect(() => {
+    Animated.spring(selection, { toValue: selected ? 1 : 0, useNativeDriver: false, damping: 18, stiffness: 190 }).start();
+  }, [selected, selection]);
+
+  const animateInteraction = (toValue: number) => {
+    Animated.spring(interaction, { toValue, useNativeDriver: false, damping: 14, stiffness: 260 }).start();
+  };
+
+  const activeScale = selection.interpolate({ inputRange: [0, 1], outputRange: [1, 1.1] });
+  const interactionScale = interaction.interpolate({ inputRange: [-1, 0, 1], outputRange: [.96, 1, 1.06] });
+  const interactionY = interaction.interpolate({ inputRange: [-1, 0, 1], outputRange: [0, 0, -2] });
+
+  return <Pressable
+    accessibilityRole="tab"
+    accessibilityState={{ selected }}
+    onPress={onPress}
+    onHoverIn={() => { hovered.current = true; animateInteraction(1); }}
+    onHoverOut={() => { hovered.current = false; animateInteraction(0); }}
+    onPressIn={() => animateInteraction(-1)}
+    onPressOut={() => animateInteraction(hovered.current ? 1 : 0)}
+    style={styles.tabPressable}
+  >
+    <Animated.View style={[styles.tab, { transform: [{ scale: interactionScale }, { translateY: interactionY }] }]}>
+      <Animated.View pointerEvents="none" style={[styles.tabSelectedBackground, {
+        opacity: selection,
+        transform: [{ scale: selection.interpolate({ inputRange: [0, 1], outputRange: [.86, 1] }) }],
+      }]} />
+      <Animated.View style={{ transform: [{ scale: activeScale }] }}>
+        <TabIcon name={tab.icon} color={selected ? '#6d28d9' : '#777087'} />
+      </Animated.View>
+      <Text style={[styles.label, selected && styles.labelSelected]}>{tab.label}</Text>
+    </Animated.View>
+  </Pressable>;
+}
+
+function TabIcon({ name, color }: { name: TabIconName; color: string }) {
+  const paths: Record<TabIconName, string> = {
+    home: 'M3 10.5 12 3l9 7.5 M5 9.5V21h14V9.5 M9 21v-7h6v7',
+    event: 'M4 5h16v16H4z M8 3v4 M16 3v4 M4 10h16 M8 14h2 M14 14h2 M8 18h2',
+    artist: 'M20 21a8 8 0 0 0-16 0 M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8',
+  };
+
+  return <Svg width={21} height={21} viewBox="0 0 24 24" fill="none">
+    <Path d={paths[name]} stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+  </Svg>;
+}
+
+export default function TabsLayout() {
+  const pathname = usePathname();
+  const activePath = pathname.replace(/\/$/, '') || '/';
+
+  return <View style={styles.root}>
+    <View style={styles.content}>
+      <Slot />
+    </View>
+    <SafeAreaView edges={['bottom']} style={styles.navSafeArea}>
+      <View style={styles.navBar}>
+        {tabs.map((tab) => {
+          const selected = activePath === tab.href || (tab.href !== '/' && activePath.startsWith(`${tab.href}/`));
+
+          return <NavigationTab
+            key={tab.href}
+            tab={tab}
+            selected={selected}
+            onPress={() => router.replace(tab.href as never)}
+          />;
+        })}
+      </View>
+    </SafeAreaView>
+  </View>;
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: '#f2effb' },
+  content: { flex: 1 },
+  navSafeArea: {
+    backgroundColor: '#f2effb',
+    paddingHorizontal: 20,
+    paddingTop: 6,
+  },
+  navBar: {
+    height: 60,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 5,
+    borderWidth: 1,
+    borderColor: '#e9e4f0',
+    borderRadius: 20,
+    backgroundColor: '#ffffff',
+    shadowColor: '#201536',
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 4,
+  },
+  tabPressable: {
+    flex: 1,
+  },
+  tab: {
+    position: 'relative',
+    height: 46,
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+    borderRadius: 15,
+  },
+  tabSelectedBackground: {
+    ...StyleSheet.absoluteFill,
+    borderRadius: 15,
+    backgroundColor: '#f0ebff',
+  },
+  label: { color: '#777087', fontSize: 10, fontWeight: '700' },
+  labelSelected: { color: '#5b21b6', fontWeight: '900' },
+});

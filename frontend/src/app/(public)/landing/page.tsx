@@ -7,41 +7,29 @@ import { ArrowDown, ArrowRight, CalendarDays, Check, ChevronDown, Clock, MapPin,
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { MobileNav } from "@/components/layout/MobileNav";
+import { fetchArtists } from "@/features/artists/api";
+import type { Artist } from "@/features/artists/types";
 import { fetchEvents } from "@/features/events/api";
+import { matchesEventGenre } from "@/features/events/genres";
 import type { Event } from "@/features/events/types";
 import { formatCurrency, formatEventDate, formatEventTime } from "@/lib/format";
 import { resolveMediaUrl } from "@/lib/media";
 
 const GENRES = [
-  { value: "Pop", label: "Pop", tone: "from-fuchsia-950/90" },
-  { value: "Rock", label: "Rock & Indie", tone: "from-slate-950/90" },
-  { value: "K-Pop", label: "K-Pop", tone: "from-violet-950/90" },
-  { value: "Hip-Hop & Rap", label: "Hip-Hop & Rap", tone: "from-rose-950/90" },
-  { value: "R&B & Soul", label: "R&B & Soul", tone: "from-pink-950/90" },
-  { value: "EDM", label: "EDM & Electronic", tone: "from-indigo-950/90" },
-  { value: "Jazz", label: "Jazz & Blues", tone: "from-amber-950/90" },
-  { value: "Metal", label: "Metal & Punk", tone: "from-zinc-950/90" },
-  { value: "Folk & Country", label: "Folk & Country", tone: "from-orange-950/90" },
-  { value: "Reggae", label: "Reggae", tone: "from-emerald-950/90" },
-  { value: "Classical", label: "Klasik", tone: "from-blue-950/90" },
-  { value: "Dangdut", label: "Dangdut", tone: "from-yellow-950/90" },
+  { id: "pop", label: "Pop", tone: "from-fuchsia-950/90" },
+  { id: "rock", label: "Rock & Indie", tone: "from-slate-950/90" },
+  { id: "kpop", label: "K-Pop", tone: "from-violet-950/90" },
+  { id: "hiphop", label: "Hip-Hop & Rap", tone: "from-rose-950/90" },
+  { id: "rnb", label: "R&B & Soul", tone: "from-pink-950/90" },
+  { id: "edm", label: "EDM & Electronic", tone: "from-indigo-950/90" },
+  { id: "jazz", label: "Jazz & Blues", tone: "from-amber-950/90" },
+  { id: "metal", label: "Metal & Punk", tone: "from-zinc-950/90" },
+  { id: "folk", label: "Folk & Country", tone: "from-orange-950/90" },
+  { id: "reggae", label: "Reggae", tone: "from-emerald-950/90" },
+  { id: "classical", label: "Klasik", tone: "from-blue-950/90" },
+  { id: "dangdut", label: "Dangdut", tone: "from-yellow-950/90" },
+  { id: "festival", label: "Festival", tone: "from-teal-950/90" },
 ];
-
-function matchesGenre(event: Event, genre: string): boolean {
-  const value = `${event.genre || ""} ${event.artists?.genre || ""}`.toLowerCase();
-  if (genre === "Rock") return value.includes("rock") || value.includes("indie");
-  if (genre === "K-Pop") return value.includes("k-pop") || value.includes("kpop") || value.includes("korean");
-  if (genre === "EDM") return value.includes("edm") || value.includes("electronic") || value.includes("dance");
-  if (genre === "Hip-Hop & Rap") return value.includes("hip-hop") || value.includes("hip hop") || value.includes("hiphop") || value.includes("rap");
-  if (genre === "R&B & Soul") return value.includes("r&b") || value.includes("rnb") || value.includes("rhythm and blues") || value.includes("soul");
-  if (genre === "Jazz") return value.includes("jazz") || value.includes("blues");
-  if (genre === "Metal") return value.includes("metal") || value.includes("punk") || value.includes("hardcore");
-  if (genre === "Folk & Country") return value.includes("folk") || value.includes("country") || value.includes("bluegrass");
-  if (genre === "Reggae") return value.includes("reggae") || value.includes("ska") || value.includes("dancehall");
-  if (genre === "Classical") return value.includes("classical") || value.includes("klasik") || value.includes("orchestra");
-  if (genre === "Dangdut") return value.includes("dangdut");
-  return value.includes(genre.toLowerCase());
-}
 
 function getLowestPrice(event: Event): number | null {
   if (event.ticket_categories?.length) return Math.min(...event.ticket_categories.map((ticket) => ticket.price));
@@ -91,6 +79,7 @@ const fallbackArtists = [
 export default function LandingPage() {
   const [event, setEvent] = useState<Event | null>(null);
   const [events, setEvents] = useState<Event[]>([]);
+  const [artists, setArtists] = useState<Artist[]>([]);
   const [selectedGenre, setSelectedGenre] = useState("all");
   const [selectedCity, setSelectedCity] = useState("all");
   const [eventSearch, setEventSearch] = useState("");
@@ -98,14 +87,17 @@ export default function LandingPage() {
   const [showAllGenres, setShowAllGenres] = useState(false);
   useEffect(() => {
     let active = true;
-    fetchEvents({ limit: 100, sort: "asc" })
-      .then((items) => {
-        if (active) {
-          setEvents(items);
-          setEvent(items.find((item) => item.status === "open" && new Date(item.event_date).getTime() >= Date.now()) || items[0] || null);
-        }
-      })
-      .catch(() => undefined);
+    Promise.allSettled([
+      fetchEvents({ limit: 100, sort: "asc" }),
+      fetchArtists(),
+    ]).then(([eventResult, artistResult]) => {
+      if (!active) return;
+      if (eventResult.status === "fulfilled") {
+        setEvents(eventResult.value);
+        setEvent(eventResult.value.find((item) => item.status === "open" && new Date(item.event_date).getTime() >= Date.now()) || eventResult.value[0] || null);
+      }
+      if (artistResult.status === "fulfilled") setArtists(artistResult.value);
+    });
     return () => { active = false; };
   }, []);
 
@@ -135,7 +127,7 @@ export default function LandingPage() {
   const venue = event?.venue || "Sasana Budaya Ganesha (Sabuga)";
   const city = event?.location || "Bandung, Jawa Barat";
   const visibleEvents = events.filter((item) => {
-    const genreMatch = selectedGenre === "all" || matchesGenre(item, selectedGenre);
+    const genreMatch = selectedGenre === "all" || matchesEventGenre(item, selectedGenre, artists);
     const cityMatch = selectedCity === "all" || `${item.location || ""} ${item.venue || ""}`.toLowerCase().includes(selectedCity.toLowerCase());
     const searchable = [
       item.title,
@@ -208,10 +200,10 @@ export default function LandingPage() {
           </div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             {GENRES.slice(0, showAllGenres ? GENRES.length : 5).map((genre, index) => {
-              const art = events.find((item) => matchesGenre(item, genre.value)) || events[index];
+              const art = events.find((item) => matchesEventGenre(item, genre.id, artists)) || events[index];
               const image = resolveMediaUrl(art?.poster || "");
-              const count = events.filter((item) => matchesGenre(item, genre.value)).length;
-              return <button key={genre.value} type="button" onClick={() => selectGenre(genre.value)} className="group relative isolate min-h-32 overflow-hidden rounded-2xl bg-[#211634] text-left text-white transition hover:-translate-y-1 hover:shadow-xl sm:min-h-40">
+              const count = events.filter((item) => matchesEventGenre(item, genre.id, artists)).length;
+              return <button key={genre.id} type="button" onClick={() => selectGenre(genre.id)} className="group relative isolate min-h-32 overflow-hidden rounded-2xl bg-[#211634] text-left text-white transition hover:-translate-y-1 hover:shadow-xl sm:min-h-40">
                 <Image src={image} alt="" fill sizes="(max-width: 768px) 45vw, 16vw" className="-z-20 object-cover opacity-65 transition duration-700 group-hover:scale-110" />
                 <span className={`absolute inset-0 -z-10 bg-gradient-to-br ${genre.tone} via-[#1d1530]/55 to-transparent`} />
                 <span className="absolute bottom-3 left-3 right-3"><span className="mb-2 flex h-8 w-8 items-center justify-center rounded-xl border border-white/20 bg-white/10 backdrop-blur"><Music2 className="h-4 w-4"/></span><span className="block text-sm font-extrabold">{genre.label}</span><span className="mt-0.5 block text-[9px] font-medium text-white/65">{count} konser</span></span>
@@ -224,8 +216,8 @@ export default function LandingPage() {
       <section id="concert-events" aria-label="Event konser" className="scroll-mt-24 bg-[#fffdfc] px-5 py-14 text-[#171329] sm:px-10 sm:py-16">
         <div className="mx-auto max-w-7xl">
           <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-            <div><p className="text-xs font-bold uppercase tracking-[.24em] text-violet-700">Konser pilihan</p><h2 className="mt-2 text-3xl font-black sm:text-4xl">{selectedGenre === "all" ? "Event konser" : `Konser ${GENRES.find((genre) => genre.value === selectedGenre)?.label}`}</h2><p className="mt-2 text-sm text-[#656078]">Pilih event dan amankan tiketmu.</p></div>
-            <div className="flex items-center gap-3"><button type="button" onClick={() => setSelectedGenre("all")} className={`rounded-full px-3.5 py-2 text-xs font-bold transition ${selectedGenre === "all" ? "bg-violet-100 text-violet-800" : "border border-[#ddd4e9] bg-white text-[#777087] hover:border-violet-300 hover:text-violet-800"}`}>Semua genre</button><Link href="/events" className="inline-flex items-center gap-2 text-sm font-bold text-violet-800 transition hover:text-violet-600">Lihat semua <ArrowRight className="h-4 w-4"/></Link></div>
+            <div><p className="text-xs font-bold uppercase tracking-[.24em] text-violet-700">Konser pilihan</p><h2 className="mt-2 text-3xl font-black sm:text-4xl">{selectedGenre === "all" ? "Event konser" : `Konser ${GENRES.find((genre) => genre.id === selectedGenre)?.label}`}</h2><p className="mt-2 text-sm text-[#656078]">Pilih event dan amankan tiketmu.</p></div>
+            <div className="flex items-center gap-3"><button type="button" onClick={() => setSelectedGenre("all")} className={`rounded-full px-3.5 py-2 text-xs font-bold transition ${selectedGenre === "all" ? "bg-violet-100 text-violet-800" : "border border-[#ddd4e9] bg-white text-[#777087] hover:border-violet-300 hover:text-violet-800"}`}>Semua Genre</button><Link href="/events" className="inline-flex items-center gap-2 text-sm font-bold text-violet-800 transition hover:text-violet-600">Lihat semua <ArrowRight className="h-4 w-4"/></Link></div>
           </div>
           <label className="mb-6 flex min-h-12 max-w-2xl items-center gap-3 rounded-xl border border-[#e4deec] bg-[#f8f6fb] px-3.5 transition focus-within:border-violet-600 focus-within:ring-4 focus-within:ring-violet-600/15">
             <Search className="h-4 w-4 shrink-0 text-violet-700" />

@@ -201,10 +201,10 @@ export default function AuthScreen({ path, token, redirect }: { path: string; to
         setNotice('Password berhasil diubah. Kamu sekarang dapat masuk dengan password baru.');
       } else {
         const result = await loginUser({ email: email.trim(), password });
-        setAuthToken(result.token);
+        await setAuthToken(result.token);
         const destination = redirectPath?.startsWith('/') && !redirectPath.startsWith('//')
           ? redirectPath
-          : '/';
+          : '/home';
         router.replace(destination as never);
       }
     } catch (error) {

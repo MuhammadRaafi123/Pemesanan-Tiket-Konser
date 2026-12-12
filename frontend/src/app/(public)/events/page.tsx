@@ -17,8 +17,11 @@ import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { MobileNav } from "@/components/layout/MobileNav";
 import { Loading } from "@/components/shared/Loading";
+import { fetchArtists } from "@/features/artists/api";
+import type { Artist } from "@/features/artists/types";
 import { EventGrid } from "@/features/events/components/EventGrid";
 import { fetchEvents } from "@/features/events/api";
+import { getEventGenreLabel, matchesEventGenre } from "@/features/events/genres";
 import type { Event } from "@/features/events/types";
 import { formatCurrency } from "@/lib/format";
 import { useAuthStore } from "@/stores/authStore";
@@ -59,6 +62,7 @@ export default function EventsPage() {
   const user = useAuthStore((state) => state.user);
   const hydrated = useAuthStore((state) => state.hydrated);
   const [events, setEvents] = useState<Event[]>([]);
+  const [artists, setArtists] = useState<Artist[]>([]);
   const [query, setQuery] = useState("");
   const [selectedGenre, setSelectedGenre] = useState("all");
   const [selectedCity, setSelectedCity] = useState("all");
@@ -99,23 +103,27 @@ export default function EventsPage() {
 
   useEffect(() => {
     let active = true;
-    fetchEvents({ limit: 100 })
-      .then((nextEvents) => {
-        if (active) setEvents(nextEvents);
-      })
-      .catch(() => undefined)
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    setLoading(true);
+    Promise.allSettled([fetchEvents({ limit: 100 }), fetchArtists()]).then(([eventResult, artistResult]) => {
+      if (!active) return;
+      if (eventResult.status === "fulfilled") setEvents(eventResult.value);
+      if (artistResult.status === "fulfilled") setArtists(artistResult.value);
+      setLoading(false);
+    });
 
     return () => {
       active = false;
     };
   }, []);
 
+  const eventsWithGenres = useMemo(
+    () => events.map((event) => ({ ...event, genre: getEventGenreLabel(event, artists) || event.genre })),
+    [artists, events],
+  );
+
   const filteredEvents = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
-    const nextEvents = [...events].filter((event) => {
+    const nextEvents = [...eventsWithGenres].filter((event) => {
       // Search query filter
       if (normalizedQuery) {
         const match = [
@@ -151,22 +159,7 @@ export default function EventsPage() {
       }
 
       // Genre filter
-      if (selectedGenre !== "all") {
-        const genre = `${event.genre ?? ""} ${event.artists?.genre ?? ""} ${event.artists_list?.map((artist) => artist.genre ?? "").join(" ") ?? ""}`.toLowerCase();
-        if (selectedGenre === "rock" && !(genre.includes("rock") || genre.includes("indie"))) return false;
-        if (selectedGenre === "pop" && !genre.includes("pop")) return false;
-        if (selectedGenre === "kpop" && !(genre.includes("k-pop") || genre.includes("kpop") || genre.includes("korean"))) return false;
-        if (selectedGenre === "festival" && !genre.includes("festival")) return false;
-        if (selectedGenre === "edm" && !(genre.includes("edm") || genre.includes("electronic") || genre.includes("dance"))) return false;
-        if (selectedGenre === "hiphop" && !(genre.includes("hip-hop") || genre.includes("hip hop") || genre.includes("hiphop") || genre.includes("rap"))) return false;
-        if (selectedGenre === "rnb" && !(genre.includes("r&b") || genre.includes("rnb") || genre.includes("rhythm and blues") || genre.includes("soul"))) return false;
-        if (selectedGenre === "jazz" && !(genre.includes("jazz") || genre.includes("blues"))) return false;
-        if (selectedGenre === "metal" && !(genre.includes("metal") || genre.includes("punk") || genre.includes("hardcore"))) return false;
-        if (selectedGenre === "folk" && !(genre.includes("folk") || genre.includes("country") || genre.includes("bluegrass"))) return false;
-        if (selectedGenre === "reggae" && !(genre.includes("reggae") || genre.includes("ska") || genre.includes("dancehall"))) return false;
-        if (selectedGenre === "classical" && !(genre.includes("classical") || genre.includes("klasik") || genre.includes("orchestra") || genre.includes("orchestral"))) return false;
-        if (selectedGenre === "dangdut" && !genre.includes("dangdut")) return false;
-      }
+      if (!matchesEventGenre(event, selectedGenre, artists)) return false;
 
       return true;
     });
@@ -200,17 +193,17 @@ export default function EventsPage() {
     });
 
     return nextEvents;
-  }, [events, query, selectedGenre, selectedCity, sortBy]);
+  }, [artists, eventsWithGenres, query, selectedGenre, selectedCity, sortBy]);
 
   const lowestPrice = useMemo(() => {
-    const prices = events.flatMap((event) => {
+    const prices = eventsWithGenres.flatMap((event) => {
       if (event.ticket_categories?.length) {
         return event.ticket_categories.map((category) => category.price);
       }
       return event.min_price ? [event.min_price] : [];
     });
     return prices.length ? Math.min(...prices) : null;
-  }, [events]);
+  }, [eventsWithGenres]);
 
   const hasActiveFilters = Boolean(query || selectedGenre !== "all" || selectedCity !== "all" || sortBy !== "recommended");
 

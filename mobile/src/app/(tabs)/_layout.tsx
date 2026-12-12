@@ -1,20 +1,28 @@
 import { router, Slot, usePathname } from 'expo-router';
-import { useEffect, useRef } from 'react';
-import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { ActivityIndicator, Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
+import { getAuthStorageError, isAuthRestored, isAuthenticated, subscribeAuth } from '@/components/mobile/api';
 
-const tabs = [
+const publicTabs = [
   { label: 'Beranda', href: '/', icon: 'home' },
   { label: 'Event', href: '/explore', icon: 'event' },
   { label: 'Artis', href: '/artists', icon: 'artist' },
 ] as const;
 
-type TabIconName = (typeof tabs)[number]['icon'];
+const authenticatedTabs = [
+  ...publicTabs,
+  { label: 'Tiket', href: '/tickets', icon: 'ticket' },
+  { label: 'Pesanan', href: '/orders', icon: 'orders' },
+] as const;
 
-function NavigationTab({ tab, selected, onPress }: { tab: (typeof tabs)[number]; selected: boolean; onPress: () => void }) {
-  const selection = useRef(new Animated.Value(selected ? 1 : 0)).current;
-  const interaction = useRef(new Animated.Value(0)).current;
+type Tab = (typeof authenticatedTabs)[number];
+type TabIconName = Tab['icon'];
+
+function NavigationTab({ tab, selected, onPress }: { tab: Tab; selected: boolean; onPress: () => void }) {
+  const [selection] = useState(() => new Animated.Value(selected ? 1 : 0));
+  const [interaction] = useState(() => new Animated.Value(0));
   const hovered = useRef(false);
 
   useEffect(() => {
@@ -57,6 +65,8 @@ function TabIcon({ name, color }: { name: TabIconName; color: string }) {
     home: 'M3 10.5 12 3l9 7.5 M5 9.5V21h14V9.5 M9 21v-7h6v7',
     event: 'M4 5h16v16H4z M8 3v4 M16 3v4 M4 10h16 M8 14h2 M14 14h2 M8 18h2',
     artist: 'M20 21a8 8 0 0 0-16 0 M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8',
+    ticket: 'M2 9a3 3 0 0 1 0 6v5h20v-5a3 3 0 0 1 0-6V4H2z M13 4v2 M13 10v2 M13 16v2',
+    orders: 'M5 3h14v18H5z M8 8h8 M8 12h8 M8 16h5',
   };
 
   return <Svg width={21} height={21} viewBox="0 0 24 24" fill="none">
@@ -67,21 +77,28 @@ function TabIcon({ name, color }: { name: TabIconName; color: string }) {
 export default function TabsLayout() {
   const pathname = usePathname();
   const activePath = pathname.replace(/\/$/, '') || '/';
+  const authRestored = useSyncExternalStore(subscribeAuth, isAuthRestored, () => false);
+  const authenticated = useSyncExternalStore(subscribeAuth, isAuthenticated, () => false);
+  const authStorageError = useSyncExternalStore(subscribeAuth, getAuthStorageError, () => null);
+  const tabs = authenticated ? authenticatedTabs : publicTabs;
+
+  if (!authRestored) return <View style={styles.loadingRoot}><ActivityIndicator color="#6d28d9" /></View>;
 
   return <View style={styles.root}>
     <View style={styles.content}>
       <Slot />
     </View>
     <SafeAreaView edges={['bottom']} style={styles.navSafeArea}>
+      {authStorageError ? <Text style={styles.authStorageError}>{authStorageError}</Text> : null}
       <View style={styles.navBar}>
         {tabs.map((tab) => {
-          const selected = activePath === tab.href || (tab.href !== '/' && activePath.startsWith(`${tab.href}/`));
+          const selected = activePath === tab.href || (tab.href === '/' && activePath === '/home') || (tab.href !== '/' && activePath.startsWith(`${tab.href}/`));
 
           return <NavigationTab
             key={tab.href}
             tab={tab}
             selected={selected}
-            onPress={() => router.replace(tab.href as never)}
+            onPress={() => router.replace((tab.href === '/' && isAuthenticated() ? '/home' : tab.href) as never)}
           />;
         })}
       </View>
@@ -91,12 +108,14 @@ export default function TabsLayout() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#f2effb' },
+  loadingRoot: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#f2effb' },
   content: { flex: 1 },
   navSafeArea: {
     backgroundColor: '#f2effb',
     paddingHorizontal: 20,
     paddingTop: 6,
   },
+  authStorageError: { color: '#b42318', fontSize: 10, textAlign: 'center', marginBottom: 6 },
   navBar: {
     height: 60,
     flexDirection: 'row',

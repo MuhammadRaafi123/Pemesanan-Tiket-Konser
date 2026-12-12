@@ -17,14 +17,86 @@ function getLocalApiUrl() {
 
 export const API_BASE = (process.env.EXPO_PUBLIC_API_URL || process.env.NEXT_PUBLIC_API_URL || getLocalApiUrl()).replace(/\/$/, '');
 
+const AUTH_TOKEN_KEY = 'tixora_auth_token';
 let authToken: string | null = null;
+let authRestored = false;
+let authStorageError: string | null = null;
+const authListeners = new Set<() => void>();
 
-export function setAuthToken(token: string | null) {
+function notifyAuthListeners() {
+  authListeners.forEach((listener) => listener());
+}
+
+function getErrorMessage(error: unknown) {
+  return error instanceof Error ? error.message : 'Kesalahan penyimpanan sesi yang tidak diketahui.';
+}
+
+function restoreWebAuth() {
+  if (typeof window === 'undefined') return;
+  try {
+    authToken = window.localStorage.getItem(AUTH_TOKEN_KEY);
+  } catch (error) {
+    authStorageError = `Sesi login tidak dapat dipulihkan: ${getErrorMessage(error)}`;
+  }
+  authRestored = true;
+  notifyAuthListeners();
+}
+
+async function restoreNativeAuth() {
+  try {
+    const SecureStore = await import('expo-secure-store');
+    authToken = await SecureStore.getItemAsync(AUTH_TOKEN_KEY);
+  } catch (error) {
+    authStorageError = `Sesi login tidak dapat dipulihkan: ${getErrorMessage(error)}`;
+  }
+  authRestored = true;
+  notifyAuthListeners();
+}
+
+if (Platform.OS === 'web') {
+  restoreWebAuth();
+} else {
+  void restoreNativeAuth();
+}
+
+export async function setAuthToken(token: string | null) {
+  try {
+    if (Platform.OS === 'web') {
+      if (typeof window === 'undefined') throw new Error('Penyimpanan browser tidak tersedia.');
+      if (token) window.localStorage.setItem(AUTH_TOKEN_KEY, token);
+      else window.localStorage.removeItem(AUTH_TOKEN_KEY);
+    } else {
+      const SecureStore = await import('expo-secure-store');
+      if (token) await SecureStore.setItemAsync(AUTH_TOKEN_KEY, token);
+      else await SecureStore.deleteItemAsync(AUTH_TOKEN_KEY);
+    }
+  } catch (error) {
+    throw new Error(`Sesi login tidak dapat disimpan: ${getErrorMessage(error)}`);
+  }
+
   authToken = token;
+  authStorageError = null;
+  authRestored = true;
+  notifyAuthListeners();
 }
 
 export function isAuthenticated() {
   return Boolean(authToken);
+}
+
+export function isAuthRestored() {
+  return authRestored;
+}
+
+export function getAuthStorageError() {
+  return authStorageError;
+}
+
+export function subscribeAuth(listener: () => void) {
+  authListeners.add(listener);
+  return () => {
+    authListeners.delete(listener);
+  };
 }
 
 async function apiPost<T>(path: string, payload: unknown): Promise<T> {
@@ -136,8 +208,8 @@ export function timeLabel(value?: string) {
   return match?.[1] || value.slice(0, 5);
 }
 
-export type ConcertEvent = { id: number | string; slug?: string; title: string; description?: string; event_date: string; start_time?: string; doors_open?: string; location?: string; venue?: string; poster?: string; status?: string; genre?: string; min_price?: number; featured?: boolean; total_remaining?: number; min_age?: number; dress_code?: string | null; highlights?: string[]; artists?: { id?: number | string; name: string; photo?: string }; artists_list?: { id?: number | string; slug?: string; name: string; photo?: string; genre?: string }[]; artist_names?: string[]; ticket_categories?: { id: number | string; category_name: string; price: number; remaining?: number; perks?: string[] }[] };
-export type Artist = { id: number | string; slug?: string; name: string; photo?: string; genre?: string; description?: string; upcomingEventsCount?: number; events?: ConcertEvent[] };
+export type ConcertEvent = { id: number | string; slug?: string; title: string; description?: string; event_date: string; start_time?: string; doors_open?: string; location?: string; venue?: string; poster?: string; status?: string; genre?: string; min_price?: number; featured?: boolean; total_remaining?: number; min_age?: number; dress_code?: string | null; highlights?: string[]; artists?: { id?: number | string; name: string; photo?: string; genre?: string }; artists_list?: { id?: number | string; slug?: string; name: string; photo?: string; genre?: string }[]; artist_names?: string[]; ticket_categories?: { id: number | string; category_name: string; price: number; remaining?: number; perks?: string[] }[] };
+export type Artist = { id: number | string; slug?: string; name: string; photo?: string; genre?: string; description?: string; country?: string; popularity_rank?: number; monthlyListeners?: string; upcomingEventsCount?: number; events?: ConcertEvent[] };
 
 type DbEvent = ConcertEvent & {
   artists?: { id: number | string; name: string; photo?: string; genre?: string } | null;
@@ -177,7 +249,7 @@ export async function fetchEvents(): Promise<ConcertEvent[]> {
 
 export async function fetchArtists(): Promise<Artist[]> {
   const data = await apiGet<{ items?: any[] }>('/dummy/artists?limit=100');
-  return (data?.items || []).map((artist) => ({ id: artist.id, slug: artist.slug, name: artist.name, photo: artist.photo, genre: artist.genre, description: artist.description, upcomingEventsCount: artist.upcoming_event_count }));
+  return (data?.items || []).map((artist) => ({ id: artist.id, slug: artist.slug, name: artist.name, photo: artist.photo, genre: artist.genre, description: artist.description, country: artist.country, popularity_rank: artist.popularity_rank, monthlyListeners: artist.monthly_listeners ? `${(artist.monthly_listeners / 1_000_000).toFixed(1)} Juta` : undefined, upcomingEventsCount: artist.upcoming_event_count }));
 }
 
 export async function fetchEventById(id: string): Promise<ConcertEvent | null> {
@@ -197,5 +269,5 @@ export async function fetchArtistById(id: string): Promise<Artist | null> {
     return { ...artist, slug: id, events, upcomingEventsCount: events.filter((event) => event.status === 'open').length };
   }
   const artist = await apiGet<any>(`/dummy/artists/${id}`);
-  return { id: artist.id, slug: artist.slug, name: artist.name, photo: artist.photo, genre: artist.genre, description: artist.description, upcomingEventsCount: artist.upcoming_event_count, events: (artist.events || []).map(mapDummyEvent) };
+  return { id: artist.id, slug: artist.slug, name: artist.name, photo: artist.photo, genre: artist.genre, description: artist.description, country: artist.country, popularity_rank: artist.popularity_rank, monthlyListeners: artist.monthly_listeners ? `${(artist.monthly_listeners / 1_000_000).toFixed(1)} Juta` : undefined, upcomingEventsCount: artist.upcoming_event_count, events: (artist.events || []).map(mapDummyEvent) };
 }

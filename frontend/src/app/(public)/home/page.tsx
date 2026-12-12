@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
 import {
   ArrowDownUp,
   ArrowRight,
@@ -34,6 +35,9 @@ import { useAuthStore } from "@/stores/authStore";
 type DateFilter = "all" | "week" | "month";
 type SortOption = "popular" | "date" | "price";
 
+const HOME_EVENTS_CACHE_KEY = "tixora:home-events:v1";
+const HOME_EVENTS_CACHE_TTL = 60 * 1000;
+
 const GENRES = [
   { value: "pop", label: "Pop", tone: "from-fuchsia-950/90" },
   { value: "rock", label: "Rock & Indie", tone: "from-slate-950/90" },
@@ -49,6 +53,70 @@ const GENRES = [
   { value: "dangdut", label: "Dangdut", tone: "from-yellow-950/90" },
   { value: "festival", label: "Festival", tone: "from-teal-950/90" },
 ];
+
+function isEventList(value: unknown): value is Event[] {
+  return Array.isArray(value) && value.every((event: unknown) =>
+    typeof event === "object" &&
+    event !== null &&
+    "id" in event &&
+    "title" in event &&
+    typeof event.title === "string" &&
+    "event_date" in event &&
+    typeof event.event_date === "string" &&
+    "status" in event &&
+    (event.status === "open" || event.status === "closed"),
+  );
+}
+
+function readCachedHomeEvents(): Event[] | undefined {
+  if (typeof window === "undefined") return undefined;
+
+  try {
+    const serialized = window.sessionStorage.getItem(HOME_EVENTS_CACHE_KEY);
+    if (!serialized) return undefined;
+
+    const cached: unknown = JSON.parse(serialized);
+    if (
+      typeof cached !== "object" ||
+      cached === null ||
+      !("cachedAt" in cached) ||
+      typeof cached.cachedAt !== "number" ||
+      Date.now() - cached.cachedAt > HOME_EVENTS_CACHE_TTL ||
+      !("events" in cached) ||
+      !isEventList(cached.events)
+    ) {
+      window.sessionStorage.removeItem(HOME_EVENTS_CACHE_KEY);
+      return undefined;
+    }
+
+    return cached.events;
+  } catch (error) {
+    console.warn("Unable to read the home event cache.", error);
+    return undefined;
+  }
+}
+
+function writeCachedHomeEvents(events: Event[]) {
+  if (typeof window === "undefined") return;
+
+  try {
+    window.sessionStorage.setItem(
+      HOME_EVENTS_CACHE_KEY,
+      JSON.stringify({ cachedAt: Date.now(), events }),
+    );
+  } catch (error) {
+    console.warn("Unable to save the home event cache.", error);
+  }
+}
+
+async function fetchHomeEvents(): Promise<Event[]> {
+  const cachedEvents = readCachedHomeEvents();
+  if (cachedEvents) return cachedEvents;
+
+  const events = await fetchEvents({ limit: 100, sort: "popular" });
+  writeCachedHomeEvents(events);
+  return events;
+}
 
 function getLowestPrice(event: Event): number | null {
   if (event.ticket_categories?.length) {
@@ -151,9 +219,19 @@ function DiscoveryCard({ event, isMember }: { event: Event; isMember: boolean })
 
 export default function HomePage() {
   const user = useAuthStore((state) => state.user);
-  const [events, setEvents] = useState<Event[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const {
+    data: events = [],
+    isPending: loading,
+    error: eventsError,
+    refetch: refetchEvents,
+  } = useQuery({
+    queryKey: ["home-events"],
+    queryFn: fetchHomeEvents,
+    staleTime: HOME_EVENTS_CACHE_TTL,
+  });
+  const error = eventsError && events.length === 0
+    ? "Konser belum dapat dimuat. Coba muat ulang."
+    : "";
   const [query, setQuery] = useState("");
   const [city, setCity] = useState("all");
   const [genre, setGenre] = useState("all");
@@ -161,29 +239,20 @@ export default function HomePage() {
   const [sortBy, setSortBy] = useState<SortOption>("popular");
   const [upcomingWindow, setUpcomingWindow] = useState<DateFilter>("week");
   const [showAllGenres, setShowAllGenres] = useState(false);
-  const [reloadKey, setReloadKey] = useState(0);
-
-  useEffect(() => {
-    let active = true;
-    fetchEvents({ limit: 100, sort: "popular" })
-      .then((items) => {
-        if (active) {
-          setEvents(items);
-          setError("");
-        }
-      })
-      .catch(() => {
-        if (active) setError("Konser belum dapat dimuat. Coba muat ulang.");
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [reloadKey]);
 
   const cities = useMemo(() => [...new Set(events.map(getCity).filter(Boolean))].sort((a, b) => a.localeCompare(b, "id")), [events]);
+  const genreSummaries = useMemo(
+    () => GENRES.map((item, index) => {
+      const matchingEvents = events.filter((event) => matchesGenre(event, item.value));
+      const imageEvent = matchingEvents[0] || events[index];
+      return {
+        genre: item,
+        count: matchingEvents.length,
+        image: resolveMediaUrl(imageEvent?.poster || ""),
+      };
+    }),
+    [events],
+  );
   const featuredEvents = useMemo(() => {
     const activeEvents = events.filter((event) => event.status === "open");
     const featured = activeEvents.filter((event) => event.featured);
@@ -242,7 +311,13 @@ export default function HomePage() {
   }, [filteredEvents, upcomingWindow]);
 
   const featureEvent = featuredEvents[0];
-  const recommendations = events.filter((event) => !event.featured && event.id !== featureEvent?.id).slice(0, 4);
+  const recommendations = useMemo(
+    () => events.filter((event) => !event.featured && event.id !== featureEvent?.id).slice(0, 4),
+    [events, featureEvent?.id],
+  );
+  const retryLoadingEvents = () => {
+    void refetchEvents();
+  };
 
   const showFilteredResults = () => {
     window.requestAnimationFrame(() => {
@@ -354,9 +429,7 @@ export default function HomePage() {
         <section className="mx-auto mt-14 max-w-7xl px-5 sm:px-8">
           <SectionTitle eyebrow="Pilih suasana" title="Jelajahi berdasarkan genre" detail="Temukan panggung yang sesuai dengan musik favoritmu." />
           <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            {GENRES.slice(0, showAllGenres ? GENRES.length : 6).map((item, index) => {
-              const art = events.find((event) => matchesGenre(event, item.value)) || events[index];
-              const image = resolveMediaUrl(art?.poster || "");
+            {genreSummaries.slice(0, showAllGenres ? GENRES.length : 6).map(({ genre: item, count, image }) => {
               return (
                 <button key={item.value} type="button" onClick={() => applyGenre(item.value)} className="group relative isolate min-h-32 overflow-hidden rounded-2xl bg-[#211634] text-left text-white transition hover:-translate-y-1 hover:shadow-xl sm:min-h-40">
                   {image ? <Image src={image} alt="" fill sizes="(max-width: 768px) 45vw, 16vw" className="-z-20 object-cover opacity-65 transition duration-700 group-hover:scale-110" /> : null}
@@ -364,7 +437,7 @@ export default function HomePage() {
                   <span className="absolute bottom-3 left-3 right-3">
                     <span className="mb-2 flex h-8 w-8 items-center justify-center rounded-xl border border-white/20 bg-white/10 backdrop-blur"><Music2 className="h-4 w-4" /></span>
                     <span className="block text-sm font-extrabold">{item.label}</span>
-                    <span className="mt-0.5 block text-[9px] font-medium text-white/65">{events.filter((event) => matchesGenre(event, item.value)).length} konser</span>
+                    <span className="mt-0.5 block text-[9px] font-medium text-white/65">{count} konser</span>
                   </span>
                 </button>
               );
@@ -390,7 +463,7 @@ export default function HomePage() {
             <SectionTitle eyebrow="Hasil pencarian" title="Konser sesuai pilihanmu" detail="Daftar ini diperbarui berdasarkan kata kunci dan filter yang dipilih." />
             <span className="shrink-0 text-xs font-semibold text-[#777087]">{filteredEvents.length} event</span>
           </div>
-          {loading ? <div className="mt-5 flex min-h-48 items-center justify-center rounded-2xl bg-white"><Loading message="Memuat konser..." /></div> : error ? <InlineError message={error} onRetry={() => setReloadKey((key) => key + 1)} /> : filteredEvents.length ? (
+          {loading ? <div className="mt-5 flex min-h-48 items-center justify-center rounded-2xl bg-white"><Loading message="Memuat konser..." /></div> : error ? <InlineError message={error} onRetry={retryLoadingEvents} /> : filteredEvents.length ? (
             <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{filteredEvents.map((event) => <DiscoveryCard key={event.id} event={event} isMember={Boolean(user)} />)}</div>
           ) : <EmptyEvents />}
         </section>
@@ -400,7 +473,7 @@ export default function HomePage() {
             <SectionTitle eyebrow="Kurasi Tixora" title="Konser unggulan" detail="Pilihan event yang sedang jadi sorotan." />
             <Link href={user ? "/home/events" : "/events"} className="mb-1 hidden items-center gap-1 text-xs font-bold text-[#71518f] hover:text-[#291941] sm:inline-flex">Semua konser <ArrowRight className="h-3.5 w-3.5" /></Link>
           </div>
-          {loading ? <div className="mt-5 flex min-h-48 items-center justify-center rounded-2xl bg-white"><Loading message="Memuat konser pilihan..." /></div> : error ? <InlineError message={error} onRetry={() => setReloadKey((key) => key + 1)} /> : featuredEvents.length ? (
+          {loading ? <div className="mt-5 flex min-h-48 items-center justify-center rounded-2xl bg-white"><Loading message="Memuat konser pilihan..." /></div> : error ? <InlineError message={error} onRetry={retryLoadingEvents} /> : featuredEvents.length ? (
             <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{featuredEvents.map((event) => <DiscoveryCard key={event.id} event={event} isMember={Boolean(user)} />)}</div>
           ) : <EmptyEvents />}
         </section>
@@ -408,7 +481,7 @@ export default function HomePage() {
         <section id="event-results" className="mx-auto mt-16 max-w-7xl scroll-mt-28 px-5 sm:px-8">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <SectionTitle eyebrow="Jadwal terbaru" title="Konser yang akan datang" detail="Saring jadwal menurut waktu, lokasi, genre, atau harga." />
-              <div className="flex rounded-xl border border-[#e1d9e9] bg-[#fffdfc] p-1">
+            <div className="flex rounded-xl border border-[#e1d9e9] bg-[#fffdfc] p-1">
               {(["week", "month", "all"] as DateFilter[]).map((period) => (
                 <button key={period} type="button" onClick={() => setUpcomingWindow(period)} className={`rounded-lg px-3 py-2 text-[10px] font-bold transition ${upcomingWindow === period ? "bg-[#071653] text-white" : "text-[#655e75] hover:text-[#071653]"}`}>
                   {period === "week" ? "Minggu ini" : period === "month" ? "Bulan ini" : "Semua"}
@@ -416,7 +489,7 @@ export default function HomePage() {
               ))}
             </div>
           </div>
-          {loading ? <div className="mt-5 flex min-h-48 items-center justify-center rounded-2xl bg-white"><Loading message="Memuat jadwal..." /></div> : upcomingEvents.length ? (
+          {loading ? <div className="mt-5 flex min-h-48 items-center justify-center rounded-2xl bg-white"><Loading message="Memuat jadwal..." /></div> : error ? <InlineError message={error} onRetry={retryLoadingEvents} /> : upcomingEvents.length ? (
             <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{upcomingEvents.map((event) => <DiscoveryCard key={event.id} event={event} isMember={Boolean(user)} />)}</div>
           ) : <p className="mt-5 rounded-2xl border border-dashed border-[#d6cde1] bg-white p-8 text-center text-sm text-[#777083]">Belum ada konser pada periode ini. Coba lihat semua jadwal.</p>}
           <div className="mt-5 text-center"><Link href={user ? "/home/events" : "/events"} className="inline-flex items-center gap-2 rounded-xl border border-[#6264b5] bg-gradient-to-r from-[#6264b5] to-[#51539f] px-5 py-3 text-xs font-extrabold text-white shadow-[0_10px_24px_-12px_rgba(81,83,159,.75)] transition hover:-translate-y-0.5 hover:from-[#7072c7] hover:to-[#6264b5] hover:shadow-[0_14px_28px_-12px_rgba(81,83,159,.85)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6264b5]">Jelajahi seluruh jadwal <ArrowRight className="h-4 w-4" /></Link></div>
@@ -426,7 +499,7 @@ export default function HomePage() {
           <div className="flex items-end justify-between gap-4">
             <SectionTitle eyebrow="Pilihan berikutnya" title="Mungkin kamu suka" detail="Rekomendasi dari event yang tersedia saat ini." />
           </div>
-          {loading ? <div className="mt-5 flex min-h-48 items-center justify-center rounded-2xl bg-white"><Loading message="Menyiapkan rekomendasi..." /></div> : recommendations.length ? (
+          {loading ? <div className="mt-5 flex min-h-48 items-center justify-center rounded-2xl bg-white"><Loading message="Menyiapkan rekomendasi..." /></div> : error ? <InlineError message={error} onRetry={retryLoadingEvents} /> : recommendations.length ? (
             <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{recommendations.map((event) => <DiscoveryCard key={event.id} event={event} isMember={Boolean(user)} />)}</div>
           ) : <EmptyEvents />}
         </section>

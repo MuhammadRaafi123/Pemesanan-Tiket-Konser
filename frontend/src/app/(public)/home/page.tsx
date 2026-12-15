@@ -10,7 +10,6 @@ import {
   Check,
   ChevronRight,
   Clock,
-  Compass,
   MapPin,
   Music2,
   Search,
@@ -143,7 +142,6 @@ export default function HomePage() {
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
     fetchEvents({ limit: 100, status: "open", sort: "popular" })
       .then((items) => {
         if (active) {
@@ -334,7 +332,7 @@ export default function HomePage() {
             <SectionTitle eyebrow="Kurasi Tixora" title="Konser unggulan" detail="Pilihan event yang sedang jadi sorotan." />
             <Link href={user ? "/home/events" : "/events"} className="mb-1 hidden items-center gap-1 text-xs font-bold text-[#71518f] hover:text-[#291941] sm:inline-flex">Semua konser <ArrowRight className="h-3.5 w-3.5" /></Link>
           </div>
-          {loading ? <div className="mt-5 flex min-h-48 items-center justify-center rounded-2xl bg-white"><Loading message="Memuat konser pilihan..." /></div> : error ? <InlineError message={error} onRetry={() => setReloadKey((key) => key + 1)} /> : featuredEvents.length ? (
+          {loading ? <div className="mt-5 flex min-h-48 items-center justify-center rounded-2xl bg-white"><Loading message="Memuat konser pilihan..." /></div> : error ? <InlineError message={error} onRetry={() => { setLoading(true); setError(""); setReloadKey((key) => key + 1); }} /> : featuredEvents.length ? (
             <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{featuredEvents.map((event) => <DiscoveryCard key={event.id} event={event} isMember={Boolean(user)} />)}</div>
           ) : <EmptyEvents />}
         </section>

@@ -28,35 +28,19 @@ const NAV = [
   { href: "/admin/users", label: "Pengguna", icon: Users },
 ];
 
-export default function AdminLayout({ children }: { children: React.ReactNode }) {
-  const router = useRouter();
-  const pathname = usePathname();
-  const { user, hydrated, logout } = useAuthStore();
-  const [collapsed, setCollapsed] = useState(false);
-  const [mobileOpen, setMobileOpen] = useState(false);
-
-  useEffect(() => {
-    if (hydrated && (!user || user.role !== "admin")) {
-      router.replace("/home");
-    }
-  }, [hydrated, user, router]);
-
-  useEffect(() => {
-    setMobileOpen(false);
-  }, [pathname]);
-
-  if (!hydrated || !user) {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-[#0b0b09]">
-        <Loading message="Memeriksa akses admin..." />
-      </main>
-    );
-  }
-
+function AdminNavItems({
+  pathname,
+  collapsed,
+  onNavigate,
+}: {
+  pathname: string;
+  collapsed: boolean;
+  onNavigate: () => void;
+}) {
   const isActive = (href: string, exact?: boolean) =>
     exact ? pathname === href : pathname.startsWith(href);
 
-  const NavItems = () => (
+  return (
     <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
       {NAV.map(({ href, label, icon: Icon, exact }) => {
         const active = isActive(href, exact);
@@ -64,6 +48,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           <Link
             key={href}
             href={href}
+            onClick={onNavigate}
             className={`group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200 ${
               active
                 ? "bg-[#c9a85e]/15 text-[#c9a85e] shadow-[inset_0_0_0_1px_rgba(201,168,94,0.25)]"
@@ -86,6 +71,28 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       })}
     </nav>
   );
+}
+
+export default function AdminLayout({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const { user, hydrated, logout } = useAuthStore();
+  const [collapsed, setCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  useEffect(() => {
+    if (hydrated && (!user || user.role !== "admin")) {
+      router.replace("/home");
+    }
+  }, [hydrated, user, router]);
+
+  if (!hydrated || !user) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#0b0b09]">
+        <Loading message="Memeriksa akses admin..." />
+      </main>
+    );
+  }
 
   return (
     <div className="flex min-h-screen bg-[#0b0b09] text-[#f5f0e5]">
@@ -140,7 +147,11 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </div>
 
         {/* Nav */}
-        <NavItems />
+        <AdminNavItems
+          pathname={pathname}
+          collapsed={collapsed}
+          onNavigate={() => setMobileOpen(false)}
+        />
 
         {/* User + Logout */}
         <div className="shrink-0 border-t border-[rgba(201,168,94,0.1)] p-3">

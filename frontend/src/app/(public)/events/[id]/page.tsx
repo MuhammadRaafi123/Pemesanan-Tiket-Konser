@@ -42,8 +42,6 @@ export default function EventDetailPage() {
   useEffect(() => {
     let active = true;
     if (!id) return;
-    setLoading(true);
-    setLoadError("");
 
     fetchEventById(id)
       .then((data) => {
@@ -144,7 +142,11 @@ export default function EventDetailPage() {
               </Link>
               <button
                 type="button"
-                onClick={() => setReloadKey((k) => k + 1)}
+                onClick={() => {
+                  setLoading(true);
+                  setLoadError("");
+                  setReloadKey((k) => k + 1);
+                }}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-[#6264b5] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#51539f] press"
               >
                 <RefreshCw className="h-3.5 w-3.5" />

@@ -25,8 +25,6 @@ export default function SingleTicketPage() {
   useEffect(() => {
     let active = true;
     if (!id) return;
-    setLoading(true);
-    setLoadError("");
 
     fetchTicketById(id)
       .then((data) => {
@@ -92,7 +90,11 @@ export default function SingleTicketPage() {
               </Link>
               <button
                 type="button"
-                onClick={() => setReloadKey((k) => k + 1)}
+                onClick={() => {
+                  setLoading(true);
+                  setLoadError("");
+                  setReloadKey((k) => k + 1);
+                }}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-[#ffb703] px-4 py-2 text-xs font-bold text-[#10131a] transition hover:bg-[#ffdea9] press"
               >
                 <RefreshCw className="h-3.5 w-3.5" />

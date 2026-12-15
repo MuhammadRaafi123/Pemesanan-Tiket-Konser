@@ -3,45 +3,33 @@
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowDown, ArrowRight, CalendarDays, Check, ChevronDown, Clock, MapPin, Music2, Search, Star } from "lucide-react";
+import { ArrowDown, ArrowRight, CalendarDays, Check, ChevronDown, Clock, MapPin, Music2, Search, Star, X } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { MobileNav } from "@/components/layout/MobileNav";
+import { fetchArtists } from "@/features/artists/api";
+import type { Artist } from "@/features/artists/types";
 import { fetchEvents } from "@/features/events/api";
+import { matchesEventGenre } from "@/features/events/genres";
 import type { Event } from "@/features/events/types";
 import { formatCurrency, formatEventDate, formatEventTime } from "@/lib/format";
 import { resolveMediaUrl } from "@/lib/media";
 
 const GENRES = [
-  { value: "Pop", label: "Pop", tone: "from-fuchsia-950/90" },
-  { value: "Rock", label: "Rock & Indie", tone: "from-slate-950/90" },
-  { value: "K-Pop", label: "K-Pop", tone: "from-violet-950/90" },
-  { value: "Hip-Hop & Rap", label: "Hip-Hop & Rap", tone: "from-rose-950/90" },
-  { value: "R&B & Soul", label: "R&B & Soul", tone: "from-pink-950/90" },
-  { value: "EDM", label: "EDM & Electronic", tone: "from-indigo-950/90" },
-  { value: "Jazz", label: "Jazz & Blues", tone: "from-amber-950/90" },
-  { value: "Metal", label: "Metal & Punk", tone: "from-zinc-950/90" },
-  { value: "Folk & Country", label: "Folk & Country", tone: "from-orange-950/90" },
-  { value: "Reggae", label: "Reggae", tone: "from-emerald-950/90" },
-  { value: "Classical", label: "Klasik", tone: "from-blue-950/90" },
-  { value: "Dangdut", label: "Dangdut", tone: "from-yellow-950/90" },
+  { id: "pop", label: "Pop", tone: "from-fuchsia-950/90" },
+  { id: "rock", label: "Rock & Indie", tone: "from-slate-950/90" },
+  { id: "kpop", label: "K-Pop", tone: "from-violet-950/90" },
+  { id: "hiphop", label: "Hip-Hop & Rap", tone: "from-rose-950/90" },
+  { id: "rnb", label: "R&B & Soul", tone: "from-pink-950/90" },
+  { id: "edm", label: "EDM & Electronic", tone: "from-indigo-950/90" },
+  { id: "jazz", label: "Jazz & Blues", tone: "from-amber-950/90" },
+  { id: "metal", label: "Metal & Punk", tone: "from-zinc-950/90" },
+  { id: "folk", label: "Folk & Country", tone: "from-orange-950/90" },
+  { id: "reggae", label: "Reggae", tone: "from-emerald-950/90" },
+  { id: "classical", label: "Klasik", tone: "from-blue-950/90" },
+  { id: "dangdut", label: "Dangdut", tone: "from-yellow-950/90" },
+  { id: "festival", label: "Festival", tone: "from-teal-950/90" },
 ];
-
-function matchesGenre(event: Event, genre: string): boolean {
-  const value = `${event.genre || ""} ${event.artists?.genre || ""}`.toLowerCase();
-  if (genre === "Rock") return value.includes("rock") || value.includes("indie");
-  if (genre === "K-Pop") return value.includes("k-pop") || value.includes("kpop") || value.includes("korean");
-  if (genre === "EDM") return value.includes("edm") || value.includes("electronic") || value.includes("dance");
-  if (genre === "Hip-Hop & Rap") return value.includes("hip-hop") || value.includes("hip hop") || value.includes("hiphop") || value.includes("rap");
-  if (genre === "R&B & Soul") return value.includes("r&b") || value.includes("rnb") || value.includes("rhythm and blues") || value.includes("soul");
-  if (genre === "Jazz") return value.includes("jazz") || value.includes("blues");
-  if (genre === "Metal") return value.includes("metal") || value.includes("punk") || value.includes("hardcore");
-  if (genre === "Folk & Country") return value.includes("folk") || value.includes("country") || value.includes("bluegrass");
-  if (genre === "Reggae") return value.includes("reggae") || value.includes("ska") || value.includes("dancehall");
-  if (genre === "Classical") return value.includes("classical") || value.includes("klasik") || value.includes("orchestra");
-  if (genre === "Dangdut") return value.includes("dangdut");
-  return value.includes(genre.toLowerCase());
-}
 
 function getLowestPrice(event: Event): number | null {
   if (event.ticket_categories?.length) return Math.min(...event.ticket_categories.map((ticket) => ticket.price));
@@ -91,6 +79,7 @@ const fallbackArtists = [
 export default function LandingPage() {
   const [event, setEvent] = useState<Event | null>(null);
   const [events, setEvents] = useState<Event[]>([]);
+  const [artists, setArtists] = useState<Artist[]>([]);
   const [selectedGenre, setSelectedGenre] = useState("all");
   const [selectedCity, setSelectedCity] = useState("all");
   const [eventSearch, setEventSearch] = useState("");
@@ -98,14 +87,17 @@ export default function LandingPage() {
   const [showAllGenres, setShowAllGenres] = useState(false);
   useEffect(() => {
     let active = true;
-    fetchEvents({ status: "open", limit: 100, sort: "popular" })
-      .then((items) => {
-        if (active) {
-          setEvents(items);
-          setEvent(items.find((item) => item.slug === "peterpan-tour-of-love") || items.find((item) => item.featured) || items[0] || null);
-        }
-      })
-      .catch(() => undefined);
+    Promise.allSettled([
+      fetchEvents({ limit: 100, sort: "asc" }),
+      fetchArtists(),
+    ]).then(([eventResult, artistResult]) => {
+      if (!active) return;
+      if (eventResult.status === "fulfilled") {
+        setEvents(eventResult.value);
+        setEvent(eventResult.value.find((item) => item.status === "open" && new Date(item.event_date).getTime() >= Date.now()) || eventResult.value[0] || null);
+      }
+      if (artistResult.status === "fulfilled") setArtists(artistResult.value);
+    });
     return () => { active = false; };
   }, []);
 
@@ -123,9 +115,8 @@ export default function LandingPage() {
           photo: fallbackArtists[index % fallbackArtists.length].photo,
         }))
       : fallbackArtists;
-  const tickets = event?.ticket_categories?.length
-    ? event.ticket_categories.map((ticket) => ({ name: ticket.category_name, price: ticket.price, perks: ticket.perks?.length ? ticket.perks : ["Akses konser", "E-ticket digital", "Official event wristband"] }))
-    : fallbackTickets;
+  // Ticket zones on the landing page are a fixed visual example, independent of the selected event.
+  const tickets = fallbackTickets;
   const selectedTicket = tickets.find((ticket) => ticket.name === selectedTicketName) || tickets[0];
   const selectedTicketIndex = Math.max(0, tickets.findIndex((ticket) => ticket.name === selectedTicket?.name));
   const selectedZone = selectedTicket ? getTicketZone(selectedTicket.name, selectedTicketIndex) : getTicketZone("Regular", 0);
@@ -136,10 +127,26 @@ export default function LandingPage() {
   const venue = event?.venue || "Sasana Budaya Ganesha (Sabuga)";
   const city = event?.location || "Bandung, Jawa Barat";
   const visibleEvents = events.filter((item) => {
-    const genreMatch = selectedGenre === "all" || matchesGenre(item, selectedGenre);
+    const genreMatch = selectedGenre === "all" || matchesEventGenre(item, selectedGenre, artists);
     const cityMatch = selectedCity === "all" || `${item.location || ""} ${item.venue || ""}`.toLowerCase().includes(selectedCity.toLowerCase());
-    const searchable = `${item.title} ${item.artist_names?.join(" ") || ""} ${item.artists_list?.map((artist) => artist.name).join(" ") || ""} ${item.artists?.name || ""} ${item.genre || ""}`.toLowerCase();
-    return genreMatch && cityMatch && searchable.includes(eventSearch.trim().toLowerCase());
+    const searchable = [
+      item.title,
+      ...(item.artist_names || []),
+      ...(item.artists_list?.map((artist) => `${artist.name} ${artist.genre || ""}`) || []),
+      ...(item.performances?.map((performance) => performance.artist?.name || "") || []),
+      item.artists?.name,
+      item.genre,
+      item.location,
+      item.location_detail?.city,
+      item.location_detail?.province,
+      item.location_detail?.name,
+      item.location_detail?.short_name,
+      item.location_detail?.address,
+      item.venue,
+    ].filter(Boolean).join(" ").toLocaleLowerCase("id");
+    const searchTerms = eventSearch.trim().toLocaleLowerCase("id").split(/\s+/).filter(Boolean);
+    const searchMatch = searchTerms.every((term) => searchable.includes(term));
+    return genreMatch && cityMatch && searchMatch;
   });
   const selectGenre = (genre: string) => {
     setSelectedGenre(genre);
@@ -151,13 +158,14 @@ export default function LandingPage() {
     <Navbar />
     <main>
       <section className="relative flex min-h-[620px] items-end overflow-hidden bg-[#0b0917] px-5 pb-10 pt-28 sm:min-h-[690px] sm:px-10 sm:pb-14 lg:min-h-[740px]">
-        <div aria-hidden className="home-header-drift absolute inset-0 bg-[url('/background-header.png')] bg-cover bg-[center_38%]" />
+        <div aria-hidden className="home-header-drift absolute inset-0 bg-[url('/backround.png')] bg-cover bg-[center_38%]" />
         <div aria-hidden className="absolute inset-0 bg-[linear-gradient(90deg,rgba(8,7,24,.92)_0%,rgba(8,7,24,.66)_48%,rgba(8,7,24,.12)_100%),linear-gradient(0deg,#0b0917_0%,transparent_48%)]" />
         <div aria-hidden className="absolute inset-0 bg-[radial-gradient(ellipse_at_76%_42%,rgba(139,92,246,.28),transparent_36%)]" />
         <div aria-hidden className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-[#0b0917] to-transparent" />
         <div className="relative mx-auto grid w-full max-w-7xl items-end gap-8 lg:grid-cols-[minmax(0,1fr)_280px] lg:gap-8">
           <div className="max-w-3xl">
             <h1 className="max-w-3xl text-[clamp(2.7rem,7vw,5.8rem)] font-black uppercase leading-[.88] tracking-[-.065em] drop-shadow-[0_8px_35px_rgba(0,0,0,.35)]">{firstTitleWord}<br/><span className="bg-gradient-to-r from-violet-200 via-violet-400 to-fuchsia-300 bg-clip-text text-transparent">{titleRemainder}</span></h1>
+            {event ? <p className="mt-5 max-w-2xl text-lg font-extrabold leading-tight text-violet-200 sm:text-2xl">{event.title}</p> : null}
             <p className="mt-5 max-w-lg text-sm leading-6 text-white/80 sm:mt-6 sm:text-base sm:leading-7">Temukan konser favorit, kenali lineup artis, dan pesan tiket resmi dengan mudah lewat Tixora.</p>
             <div className="mt-6 flex flex-wrap gap-2.5 sm:mt-7 text-xs font-semibold sm:text-sm">
               <span className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-black/25 px-3.5 py-2.5 backdrop-blur-md"><CalendarDays className="h-4 w-4 text-violet-300"/>{eventDate}</span>
@@ -185,59 +193,44 @@ export default function LandingPage() {
         </div>
       </section>
 
-      <section aria-label="Cari event konser" className="border-y border-white/[.08] bg-[#100d20] px-5 pb-8 pt-12 sm:px-10 sm:pb-10 sm:pt-16">
-        <div className="mx-auto max-w-7xl rounded-2xl border border-white/10 bg-[#171329] p-3 shadow-[0_18px_55px_-38px_rgba(167,139,250,.65)] sm:p-4">
-          <div className="grid gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(180px,.8fr)_minmax(180px,.8fr)_auto]">
-            <label className="flex min-h-14 items-center gap-3 rounded-xl border border-white/10 bg-[#0f0c1d] px-4 transition focus-within:border-violet-300/60 focus-within:ring-2 focus-within:ring-violet-300/10">
-              <Search className="h-5 w-5 shrink-0 text-violet-300" />
-              <span className="min-w-0 flex-1"><span className="block text-[9px] font-bold uppercase tracking-[.16em] text-white/45">Cari konser</span><input type="search" value={eventSearch} onChange={(e) => setEventSearch(e.target.value)} placeholder="Nama event atau artis" className="mt-0.5 w-full bg-transparent text-sm font-semibold text-white outline-none placeholder:font-normal placeholder:text-white/35" /></span>
-            </label>
-            <label className="relative flex min-h-14 items-center gap-3 rounded-xl border border-white/10 bg-[#0f0c1d] px-4 transition focus-within:border-violet-300/60">
-              <Music2 className="h-5 w-5 shrink-0 text-violet-300" /><span className="min-w-0 flex-1"><span className="block text-[9px] font-bold uppercase tracking-[.16em] text-white/45">Kategori genre</span><select value={selectedGenre} onChange={(e) => setSelectedGenre(e.target.value)} className="mt-0.5 w-full appearance-none bg-transparent pr-5 text-sm font-semibold text-white outline-none"><option value="all" className="bg-[#171329]">Semua genre</option>{GENRES.map((genre) => <option key={genre.value} value={genre.value} className="bg-[#171329]">{genre.label}</option>)}</select></span><ChevronDown className="pointer-events-none absolute right-3 h-4 w-4 text-white/40" />
-            </label>
-            <label className="relative flex min-h-14 items-center gap-3 rounded-xl border border-white/10 bg-[#0f0c1d] px-4 transition focus-within:border-violet-300/60">
-              <MapPin className="h-5 w-5 shrink-0 text-violet-300" /><span className="min-w-0 flex-1"><span className="block text-[9px] font-bold uppercase tracking-[.16em] text-white/45">Kota</span><select value={selectedCity} onChange={(e) => setSelectedCity(e.target.value)} className="mt-0.5 w-full appearance-none bg-transparent pr-5 text-sm font-semibold text-white outline-none"><option value="all" className="bg-[#171329]">Semua kota</option>{cityOptions.map((item) => <option key={item} value={item} className="bg-[#171329]">{item}</option>)}</select></span><ChevronDown className="pointer-events-none absolute right-3 h-4 w-4 text-white/40" />
-            </label>
-            <button type="button" onClick={() => document.getElementById("concert-events")?.scrollIntoView({ behavior: "smooth", block: "start" })} className="inline-flex min-h-14 items-center justify-center gap-2 rounded-xl bg-violet-300 px-6 text-sm font-extrabold text-[#171329] transition hover:bg-violet-200 lg:min-w-32"><Search className="h-4 w-4" />Cari event</button>
-          </div>
-        </div>
-      </section>
-
       <section aria-label="Jelajahi berdasarkan genre" className="bg-[#f2effb] px-5 py-14 text-[#171329] sm:px-10 sm:py-16">
         <div className="mx-auto max-w-7xl">
-          <div className="mb-6"><p className="text-xs font-bold uppercase tracking-[.24em] text-violet-700">Pilih suasana</p><h2 className="mt-2 text-3xl font-black sm:text-4xl">Jelajahi berdasarkan genre</h2><p className="mt-2 text-sm text-[#656078]">Temukan konser yang cocok dengan musik favoritmu.</p></div>
+          <div className="mb-6 flex flex-wrap items-end justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-[.24em] text-violet-700">Pilih suasana</p><h2 className="mt-2 text-3xl font-black sm:text-4xl">Jelajahi berdasarkan genre</h2><p className="mt-2 text-sm text-[#656078]">Temukan konser yang cocok dengan musik favoritmu.</p></div>
+          {GENRES.length > 5 ? <button type="button" onClick={() => setShowAllGenres((showAll) => !showAll)} aria-expanded={showAllGenres} className="inline-flex items-center gap-2 py-2 text-sm font-semibold text-violet-800 transition-colors hover:text-violet-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-2">{showAllGenres ? "Tampilkan lebih sedikit" : "Lihat semua genre"}<ChevronDown className={`h-4 w-4 transition-transform ${showAllGenres ? "rotate-180" : ""}`} /></button> : null}
+          </div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             {GENRES.slice(0, showAllGenres ? GENRES.length : 5).map((genre, index) => {
-              const art = events.find((item) => matchesGenre(item, genre.value)) || events[index];
+              const art = events.find((item) => matchesEventGenre(item, genre.id, artists)) || events[index];
               const image = resolveMediaUrl(art?.poster || "");
-              const count = events.filter((item) => matchesGenre(item, genre.value)).length;
-              return <button key={genre.value} type="button" onClick={() => selectGenre(genre.value)} className="group relative isolate min-h-32 overflow-hidden rounded-2xl bg-[#211634] text-left text-white transition hover:-translate-y-1 hover:shadow-xl sm:min-h-40">
+              const count = events.filter((item) => matchesEventGenre(item, genre.id, artists)).length;
+              return <button key={genre.id} type="button" onClick={() => selectGenre(genre.id)} className="group relative isolate min-h-32 overflow-hidden rounded-2xl bg-[#211634] text-left text-white transition hover:-translate-y-1 hover:shadow-xl sm:min-h-40">
                 <Image src={image} alt="" fill sizes="(max-width: 768px) 45vw, 16vw" className="-z-20 object-cover opacity-65 transition duration-700 group-hover:scale-110" />
                 <span className={`absolute inset-0 -z-10 bg-gradient-to-br ${genre.tone} via-[#1d1530]/55 to-transparent`} />
                 <span className="absolute bottom-3 left-3 right-3"><span className="mb-2 flex h-8 w-8 items-center justify-center rounded-xl border border-white/20 bg-white/10 backdrop-blur"><Music2 className="h-4 w-4"/></span><span className="block text-sm font-extrabold">{genre.label}</span><span className="mt-0.5 block text-[9px] font-medium text-white/65">{count} konser</span></span>
               </button>;
             })}
           </div>
-          {GENRES.length > 5 ? <div className="mt-6 flex justify-center">
-            <button
-              type="button"
-              onClick={() => setShowAllGenres((showAll) => !showAll)}
-              aria-expanded={showAllGenres}
-              className="inline-flex items-center gap-2 rounded-full border border-violet-300 bg-white px-5 py-2.5 text-sm font-bold text-violet-800 shadow-sm transition hover:border-violet-400 hover:bg-violet-50"
-            >
-              {showAllGenres ? "Tampilkan lebih sedikit" : "Lihat semua genre"}
-              <ChevronDown className={`h-4 w-4 transition-transform ${showAllGenres ? "rotate-180" : ""}`} />
-            </button>
-          </div> : null}
         </div>
       </section>
 
       <section id="concert-events" aria-label="Event konser" className="scroll-mt-24 bg-[#fffdfc] px-5 py-14 text-[#171329] sm:px-10 sm:py-16">
         <div className="mx-auto max-w-7xl">
           <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-            <div><p className="text-xs font-bold uppercase tracking-[.24em] text-violet-700">Konser pilihan</p><h2 className="mt-2 text-3xl font-black sm:text-4xl">{selectedGenre === "all" ? "Event konser" : `Konser ${GENRES.find((genre) => genre.value === selectedGenre)?.label}`}</h2><p className="mt-2 text-sm text-[#656078]">Pilih event dan amankan tiketmu.</p></div>
-            <div className="flex items-center gap-3"><button type="button" onClick={() => setSelectedGenre("all")} className={`rounded-full px-3.5 py-2 text-xs font-bold transition ${selectedGenre === "all" ? "bg-violet-100 text-violet-800" : "border border-[#ddd4e9] bg-white text-[#777087] hover:border-violet-300 hover:text-violet-800"}`}>Semua genre</button><Link href="/events" className="inline-flex items-center gap-2 text-sm font-bold text-violet-800 transition hover:text-violet-600">Lihat semua <ArrowRight className="h-4 w-4"/></Link></div>
+            <div><p className="text-xs font-bold uppercase tracking-[.24em] text-violet-700">Konser pilihan</p><h2 className="mt-2 text-3xl font-black sm:text-4xl">{selectedGenre === "all" ? "Event konser" : `Konser ${GENRES.find((genre) => genre.id === selectedGenre)?.label}`}</h2><p className="mt-2 text-sm text-[#656078]">Pilih event dan amankan tiketmu.</p></div>
+            <div className="flex items-center gap-3"><button type="button" onClick={() => setSelectedGenre("all")} className={`rounded-full px-3.5 py-2 text-xs font-bold transition ${selectedGenre === "all" ? "bg-violet-100 text-violet-800" : "border border-[#ddd4e9] bg-white text-[#777087] hover:border-violet-300 hover:text-violet-800"}`}>Semua Genre</button><Link href="/events" className="inline-flex items-center gap-2 text-sm font-bold text-violet-800 transition hover:text-violet-600">Lihat semua <ArrowRight className="h-4 w-4"/></Link></div>
           </div>
+          <label className="mb-6 flex min-h-12 max-w-2xl items-center gap-3 rounded-xl border border-[#e4deec] bg-[#f8f6fb] px-3.5 transition focus-within:border-violet-600 focus-within:ring-4 focus-within:ring-violet-600/15">
+            <Search className="h-4 w-4 shrink-0 text-violet-700" />
+            <span className="sr-only">Cari nama konser, artis, kota, atau venue</span>
+            <input
+              type="search"
+              value={eventSearch}
+              onChange={(inputEvent) => setEventSearch(inputEvent.target.value)}
+              placeholder="Cari nama konser, artis, kota, atau venue..."
+              className="min-w-0 flex-1 bg-transparent text-xs font-medium text-[#171329] outline-none placeholder:text-[#9691a1]"
+            />
+            {eventSearch ? <button type="button" aria-label="Hapus pencarian" onClick={() => setEventSearch("")}><X className="h-4 w-4 text-[#898396]" /></button> : null}
+          </label>
           {visibleEvents.length ? <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {visibleEvents.slice(0, 8).map((item) => {
               const price = getLowestPrice(item);
@@ -247,14 +240,16 @@ export default function LandingPage() {
                 <div className="flex flex-1 flex-col p-4"><div className="flex items-center gap-2 text-xs text-[#625d73]"><CalendarDays className="h-3.5 w-3.5 shrink-0 text-violet-700"/><span>{formatEventDate(item.event_date, { day: "numeric", month: "short", year: "numeric" })}</span></div><p className="mt-2 flex items-center gap-2 text-xs text-[#625d73]"><MapPin className="h-3.5 w-3.5 shrink-0 text-violet-700"/><span className="truncate">{item.venue || item.location}</span></p><p className="mt-2 flex items-center gap-2 text-xs text-[#625d73]"><Clock className="h-3.5 w-3.5 shrink-0 text-violet-700"/><span>Mulai {item.start_time || formatEventTime(item.event_date)} WIB</span></p><div className="mt-auto flex items-end justify-between gap-3 border-t border-[#eee8f4] pt-3 mt-4"><div><p className="text-[9px] font-bold uppercase tracking-[.14em] text-[#777087]">Harga mulai</p><p className="mt-0.5 text-sm font-extrabold text-[#071653]">{price == null ? "Cek detail" : formatCurrency(price)}</p></div>{item.genre ? <span className="rounded-lg border border-[#e4d9f0] bg-[#f2ebfa] px-2.5 py-1.5 text-[9px] font-bold text-[#624589]">{item.genre}</span> : null}</div></div>
               </Link>;
             })}
-          </div> : <p className="rounded-2xl border border-dashed border-[#d6cde1] bg-white p-8 text-center text-sm text-[#777083]">Belum ada konser untuk genre ini.</p>}
+          </div> : <p className="rounded-2xl border border-dashed border-[#d6cde1] bg-white p-8 text-center text-sm text-[#777083]">
+            {eventSearch.trim() ? `Tidak ada event yang cocok dengan “${eventSearch.trim()}”. Coba kata kunci lain.` : "Belum ada konser untuk genre ini."}
+          </p>}
         </div>
       </section>
 
       <section className="bg-[#0b0917] px-5 py-16 sm:px-10 sm:py-24">
         <div className="mx-auto grid max-w-7xl items-center gap-10 lg:grid-cols-2 lg:gap-16">
           <div className="relative min-h-[360px] overflow-hidden rounded-[1.75rem] bg-[#211b35] sm:min-h-[480px]">
-            <Image src="/background-header.png" alt="Panggung konser Tixora" fill sizes="(max-width: 1024px) 100vw, 50vw" className="object-cover object-center transition duration-700 hover:scale-105" />
+            <Image src="/backround.png" alt="Panggung konser Tixora" fill sizes="(max-width: 1024px) 100vw, 50vw" className="object-cover object-center transition duration-700 hover:scale-105" />
             <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-[#100d20]/90 via-[#100d20]/20 to-[#100d20]/10" />
             <div className="absolute inset-x-5 bottom-5 sm:inset-x-8 sm:bottom-8">
               <p className="text-[10px] font-bold uppercase tracking-[.24em] text-violet-100">Music for every moment</p>
@@ -280,7 +275,7 @@ export default function LandingPage() {
         <div className="mx-auto max-w-7xl">
           <div className="mb-9 flex flex-wrap items-end justify-between gap-5">
             <div><p className="text-xs font-bold uppercase tracking-[.24em] text-violet-700">Pilih pengalamanmu</p><h2 className="mt-3 text-3xl font-black tracking-tight sm:text-5xl">Panggung &amp; harga tiket<span className="text-violet-600">.</span></h2></div>
-            <p className="max-w-sm text-sm leading-6 text-[#656078]">Lihat ilustrasi area panggung dan bandingkan kategori tiket event pilihan.</p>
+            <p className="max-w-sm text-sm leading-6 text-[#656078]">Ilustrasi area panggung dan contoh kategori tiket. Kategori serta harga aktual bisa berbeda pada setiap event.</p>
           </div>
           <div className="grid items-center gap-8 lg:grid-cols-[1.05fr_.95fr] lg:gap-12">
             <div className="relative flex min-h-[390px] flex-col items-center justify-center overflow-hidden rounded-3xl bg-[radial-gradient(ellipse_at_50%_30%,#30204f,#100d20_72%)] p-5 sm:min-h-[470px] sm:p-8">
@@ -329,12 +324,12 @@ export default function LandingPage() {
               <p className="relative mt-1 text-center text-[10px] font-bold uppercase tracking-[.2em] text-white/65">Model ilustrasi · Tampilan dapat berbeda tiap event</p>
             </div>
             <div>
-              <div className="mb-4 flex items-center justify-between gap-4"><div><h3 className="text-xl font-extrabold">Detail tiket pilihan</h3><p className="mt-1 text-xs text-[#777087]">Pilih kategori area di bawah panggung untuk melihat isi tiket.</p></div><span className="max-w-[40%] text-right text-[10px] font-semibold uppercase tracking-widest text-[#777087]">{event?.title || "Event pilihan"}</span></div>
+              <div className="mb-4 flex items-center justify-between gap-4"><div><h3 className="text-xl font-extrabold">Contoh kategori tiket</h3><p className="mt-1 text-xs text-[#777087]">Pilih area ilustrasi untuk melihat contoh fasilitas tiket.</p></div><span className="max-w-[40%] text-right text-[10px] font-semibold uppercase tracking-widest text-[#777087]">Ilustrasi</span></div>
               {selectedTicket ? <article className="rounded-2xl border border-violet-300 bg-white p-5 shadow-[0_18px_45px_-34px_rgba(98,57,150,.8)] sm:p-6">
-                <div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-[10px] font-bold uppercase tracking-[.18em] text-violet-700">Kategori terpilih</p><h4 className="mt-1 text-2xl font-black text-[#171329]">{selectedTicket.name}</h4><p className="mt-2 text-2xl font-black text-violet-800">{formatCurrency(selectedTicket.price)}</p></div><Link href={eventHref} className="inline-flex items-center gap-2 rounded-full bg-violet-700 px-4 py-2.5 text-[10px] font-extrabold text-white transition hover:bg-violet-600">Pilih tiket <ArrowRight className="h-3.5 w-3.5"/></Link></div>
+                <div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-[10px] font-bold uppercase tracking-[.18em] text-violet-700">Contoh kategori</p><h4 className="mt-1 text-2xl font-black text-[#171329]">{selectedTicket.name}</h4><p className="mt-2 text-2xl font-black text-violet-800">{formatCurrency(selectedTicket.price)}</p></div><Link href={eventHref} className="inline-flex items-center gap-2 rounded-full bg-violet-700 px-4 py-2.5 text-[10px] font-extrabold text-white transition hover:bg-violet-600">Lihat event <ArrowRight className="h-3.5 w-3.5"/></Link></div>
                 <div className="mt-5 border-t border-[#eee8f4] pt-4"><p className="mb-1 text-[10px] font-bold uppercase tracking-widest text-[#777087]">Lokasi area</p><p className="mb-4 text-xs font-semibold text-violet-800">{selectedZone.label}</p><p className="mb-3 text-[10px] font-bold uppercase tracking-widest text-[#777087]">Yang termasuk</p>{selectedTicket.perks?.length ? <ul className="space-y-2.5">{selectedTicket.perks.map((perk) => <li key={perk} className="flex items-start gap-2.5 text-xs leading-5 text-[#656078]"><Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700"/>{perk}</li>)}</ul> : <p className="text-xs text-[#656078]">Detail fasilitas kategori ini tersedia di halaman event.</p>}</div>
               </article> : null}
-              <p className="mt-4 text-[10px] leading-5 text-[#777087]">Harga dan ketersediaan tiket mengikuti informasi event.</p>
+              <p className="mt-4 text-[10px] leading-5 text-[#777087]">Kategori, fasilitas, dan harga di atas hanya contoh ilustrasi. Lihat detail event untuk informasi tiket sebenarnya.</p>
             </div>
           </div>
         </div>
@@ -344,7 +339,7 @@ export default function LandingPage() {
         <div className="mx-auto max-w-7xl">
           <div className="mb-8 flex flex-wrap items-end justify-between gap-5">
             <div><p className="text-xs font-bold uppercase tracking-[.24em] text-violet-300">Cerita penonton</p><h2 id="audience-reviews-title" className="mt-3 text-3xl font-black tracking-tight sm:text-5xl">Ulasan dari komunitas<span className="text-violet-300">.</span></h2><p className="mt-4 max-w-xl text-sm leading-7 text-white/55">Pengalaman penonton membantu orang lain menemukan acara yang tepat untuk mereka.</p></div>
-            <span className="rounded-full border border-violet-300/20 bg-violet-300/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-widest text-violet-200">Contoh ulasan</span>
+
           </div>
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {sampleReviews.map((review, index) => <article key={review.category} className="group relative overflow-hidden rounded-2xl border border-white/10 bg-white/[.04] p-5 transition duration-300 hover:-translate-y-1 hover:border-violet-300/35 hover:bg-white/[.07] sm:p-6">

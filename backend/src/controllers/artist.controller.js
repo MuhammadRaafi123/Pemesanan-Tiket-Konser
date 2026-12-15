@@ -192,6 +192,46 @@ export const deleteArtist = async (
   try {
     const { id } = req.params;
 
+    const [eventsResult, performancesResult] = await Promise.all([
+      supabase
+        .from("events")
+        .select("title")
+        .eq("artist_id", id),
+      supabase
+        .from("event_performances")
+        .select("events(title)")
+        .eq("artist_id", id),
+    ]);
+
+    if (eventsResult.error) {
+      throw eventsResult.error;
+    }
+
+    if (performancesResult.error) {
+      throw performancesResult.error;
+    }
+
+    const relatedEventTitles = new Set([
+      ...(eventsResult.data || []).map((event) => event.title),
+      ...(performancesResult.data || [])
+        .map((performance) => performance.events?.title)
+        .filter(Boolean),
+    ]);
+
+    if (relatedEventTitles.size > 0) {
+      const eventTitles = [...relatedEventTitles].slice(0, 3);
+      const remainingCount = relatedEventTitles.size - eventTitles.length;
+      const extraEvents = remainingCount > 0
+        ? ` dan ${remainingCount} event lainnya`
+        : "";
+
+      return errorResponse(
+        res,
+        `Artis tidak dapat dihapus karena masih digunakan oleh ${eventTitles.map((title) => `"${title}"`).join(", ")}${extraEvents}. Hapus atau pindahkan event terkait terlebih dahulu.`,
+        409
+      );
+    }
+
     const { data, error } =
       await supabase
         .from("artists")
@@ -201,6 +241,18 @@ export const deleteArtist = async (
         .maybeSingle();
 
     if (error) {
+      if (
+        error.code === "23503" &&
+        (error.message?.includes("fk_event_artist") ||
+          error.message?.includes("fk_event_performance_artist"))
+      ) {
+        return errorResponse(
+          res,
+          "Artis tidak dapat dihapus karena masih digunakan oleh satu atau lebih event. Hapus atau pindahkan event terkait terlebih dahulu.",
+          409
+        );
+      }
+
       throw error;
     }
 

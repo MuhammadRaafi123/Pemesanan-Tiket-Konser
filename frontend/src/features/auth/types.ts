@@ -1,6 +1,8 @@
 export type UserRole =
   | "customer"
-  | "admin";
+  | "staff"
+  | "admin"
+  | "super_admin";
 
 export interface User {
   id: number;
@@ -9,6 +11,9 @@ export interface User {
   phone?: string | null;
   role: UserRole;
   created_at?: string;
+  favorite_genre?: string | null;
+  tickets_count?: number;
+  orders_count?: number;
 }
 
 export interface LoginPayload {

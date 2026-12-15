@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
 import {
   ArrowDownUp,
   ArrowRight,
@@ -16,7 +17,6 @@ import {
   ShieldCheck,
   Sparkles,
   Ticket,
-  TrendingUp,
   X,
   Zap,
   type LucideIcon,
@@ -34,14 +34,88 @@ import { useAuthStore } from "@/stores/authStore";
 type DateFilter = "all" | "week" | "month";
 type SortOption = "popular" | "date" | "price";
 
+const HOME_EVENTS_CACHE_KEY = "tixora:home-events:v1";
+const HOME_EVENTS_CACHE_TTL = 60 * 1000;
+
 const GENRES = [
-  { value: "Pop", label: "Pop", tone: "from-fuchsia-950/90" },
-  { value: "Rock", label: "Rock & Indie", tone: "from-slate-950/90" },
-  { value: "K-Pop", label: "K-Pop", tone: "from-violet-950/90" },
-  { value: "EDM", label: "EDM", tone: "from-indigo-950/90" },
-  { value: "Jazz", label: "Jazz & Soul", tone: "from-amber-950/90" },
-  { value: "Festival", label: "Festival", tone: "from-emerald-950/90" },
+  { value: "pop", label: "Pop", tone: "from-fuchsia-950/90" },
+  { value: "rock", label: "Rock & Indie", tone: "from-slate-950/90" },
+  { value: "kpop", label: "K-Pop", tone: "from-violet-950/90" },
+  { value: "hiphop", label: "Hip-Hop & Rap", tone: "from-rose-950/90" },
+  { value: "rnb", label: "R&B & Soul", tone: "from-pink-950/90" },
+  { value: "edm", label: "EDM & Electronic", tone: "from-indigo-950/90" },
+  { value: "jazz", label: "Jazz & Blues", tone: "from-amber-950/90" },
+  { value: "metal", label: "Metal & Punk", tone: "from-zinc-950/90" },
+  { value: "folk", label: "Folk & Country", tone: "from-orange-950/90" },
+  { value: "reggae", label: "Reggae", tone: "from-emerald-950/90" },
+  { value: "classical", label: "Klasik", tone: "from-blue-950/90" },
+  { value: "dangdut", label: "Dangdut", tone: "from-yellow-950/90" },
+  { value: "festival", label: "Festival", tone: "from-teal-950/90" },
 ];
+
+function isEventList(value: unknown): value is Event[] {
+  return Array.isArray(value) && value.every((event: unknown) =>
+    typeof event === "object" &&
+    event !== null &&
+    "id" in event &&
+    "title" in event &&
+    typeof event.title === "string" &&
+    "event_date" in event &&
+    typeof event.event_date === "string" &&
+    "status" in event &&
+    (event.status === "open" || event.status === "closed"),
+  );
+}
+
+function readCachedHomeEvents(): Event[] | undefined {
+  if (typeof window === "undefined") return undefined;
+
+  try {
+    const serialized = window.sessionStorage.getItem(HOME_EVENTS_CACHE_KEY);
+    if (!serialized) return undefined;
+
+    const cached: unknown = JSON.parse(serialized);
+    if (
+      typeof cached !== "object" ||
+      cached === null ||
+      !("cachedAt" in cached) ||
+      typeof cached.cachedAt !== "number" ||
+      Date.now() - cached.cachedAt > HOME_EVENTS_CACHE_TTL ||
+      !("events" in cached) ||
+      !isEventList(cached.events)
+    ) {
+      window.sessionStorage.removeItem(HOME_EVENTS_CACHE_KEY);
+      return undefined;
+    }
+
+    return cached.events;
+  } catch (error) {
+    console.warn("Unable to read the home event cache.", error);
+    return undefined;
+  }
+}
+
+function writeCachedHomeEvents(events: Event[]) {
+  if (typeof window === "undefined") return;
+
+  try {
+    window.sessionStorage.setItem(
+      HOME_EVENTS_CACHE_KEY,
+      JSON.stringify({ cachedAt: Date.now(), events }),
+    );
+  } catch (error) {
+    console.warn("Unable to save the home event cache.", error);
+  }
+}
+
+async function fetchHomeEvents(): Promise<Event[]> {
+  const cachedEvents = readCachedHomeEvents();
+  if (cachedEvents) return cachedEvents;
+
+  const events = await fetchEvents({ limit: 100, sort: "popular" });
+  writeCachedHomeEvents(events);
+  return events;
+}
 
 function getLowestPrice(event: Event): number | null {
   if (event.ticket_categories?.length) {
@@ -56,12 +130,20 @@ function getCity(event: Event): string {
 
 function matchesGenre(event: Event, genre: string): boolean {
   if (genre === "all") return true;
-  const value = `${event.genre || ""} ${event.artists?.genre || ""}`.toLowerCase();
-  if (genre === "Rock") return value.includes("rock") || value.includes("indie");
-  if (genre === "K-Pop") return value.includes("k-pop") || value.includes("kpop") || value.includes("korean");
-  if (genre === "EDM") return value.includes("edm") || value.includes("electronic") || value.includes("dance");
-  if (genre === "Jazz") return value.includes("jazz") || value.includes("soul") || value.includes("blues");
-  return value.includes(genre.toLowerCase());
+  const value = `${event.genre || ""} ${event.artists?.genre || ""} ${event.artists_list?.map((artist) => artist.genre || "").join(" ") || ""}`.toLowerCase();
+  if (genre === "rock") return value.includes("rock") || value.includes("indie");
+  if (genre === "kpop") return value.includes("k-pop") || value.includes("kpop") || value.includes("korean");
+  if (genre === "edm") return value.includes("edm") || value.includes("electronic") || value.includes("dance");
+  if (genre === "hiphop") return value.includes("hip-hop") || value.includes("hip hop") || value.includes("hiphop") || value.includes("rap");
+  if (genre === "rnb") return value.includes("r&b") || value.includes("rnb") || value.includes("rhythm and blues") || value.includes("soul");
+  if (genre === "jazz") return value.includes("jazz") || value.includes("blues");
+  if (genre === "metal") return value.includes("metal") || value.includes("punk") || value.includes("hardcore");
+  if (genre === "folk") return value.includes("folk") || value.includes("country") || value.includes("bluegrass");
+  if (genre === "reggae") return value.includes("reggae") || value.includes("ska") || value.includes("dancehall");
+  if (genre === "classical") return value.includes("classical") || value.includes("klasik") || value.includes("orchestra") || value.includes("orchestral");
+  if (genre === "dangdut") return value.includes("dangdut");
+  if (genre === "festival") return value.includes("festival");
+  return value.includes(genre);
 }
 
 function eventHref(event: Event, isMember: boolean): string {
@@ -87,7 +169,7 @@ function DiscoveryCard({ event, isMember }: { event: Event; isMember: boolean })
         <div className="absolute inset-0 bg-gradient-to-t from-[#0b0820]/90 via-transparent to-[#0b0820]/10" />
         <div className="absolute left-3 top-3 flex flex-wrap gap-2">
           {event.featured ? <span className="rounded-full border border-white/20 bg-[#140d2c]/75 px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-[#eadfff] backdrop-blur">Pilihan</span> : null}
-          {event.status === "open" ? <span className="rounded-full bg-emerald-300/90 px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-emerald-950">Tiket tersedia</span> : <span className="rounded-full bg-white/85 px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-slate-700">Tiket habis</span>}
+          {event.status === "open" ? <span className="rounded-full bg-emerald-300/90 px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-emerald-950">Tiket tersedia</span> : <span className="rounded-full bg-white/85 px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-slate-700">Penjualan Ditutup</span>}
         </div>
         {event.total_remaining != null ? <span className="absolute right-3 top-3 rounded-full bg-[#140d2c]/75 px-2.5 py-1 text-[9px] font-semibold text-white backdrop-blur">Sisa {event.total_remaining}</span> : null}
         <div className="absolute inset-x-4 bottom-4 flex items-end justify-between gap-2 text-white">
@@ -112,6 +194,13 @@ function DiscoveryCard({ event, isMember }: { event: Event; isMember: boolean })
           <Clock className="h-3.5 w-3.5 shrink-0 text-[#7959a6]" />
           <span>Mulai {event.start_time || formatEventTime(event.event_date)} WIB</span>
         </div>
+        {event.setlist?.length ? (
+          <p className="mt-2 line-clamp-2 text-[10px] leading-4 text-[#777087]">
+            <span className="font-bold text-[#624589]">Setlist: </span>
+            {event.setlist.slice(0, 2).map((song) => "song" in song ? song.song.title : song.title).join(", ")}
+            {event.setlist.length > 2 ? ` +${event.setlist.length - 2} lagu` : ""}
+          </p>
+        ) : null}
         <div className="mt-4 flex items-end justify-between gap-3 border-t border-[#eee8f4] pt-3">
           <div>
             <p className="text-[9px] font-bold uppercase tracking-[.14em] text-[#777087]">Harga mulai</p>
@@ -129,15 +218,26 @@ function DiscoveryCard({ event, isMember }: { event: Event; isMember: boolean })
 
 export default function HomePage() {
   const user = useAuthStore((state) => state.user);
-  const [events, setEvents] = useState<Event[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const {
+    data: events = [],
+    isPending: loading,
+    error: eventsError,
+    refetch: refetchEvents,
+  } = useQuery({
+    queryKey: ["home-events"],
+    queryFn: fetchHomeEvents,
+    staleTime: HOME_EVENTS_CACHE_TTL,
+  });
+  const error = eventsError && events.length === 0
+    ? "Konser belum dapat dimuat. Coba muat ulang."
+    : "";
   const [query, setQuery] = useState("");
   const [city, setCity] = useState("all");
   const [genre, setGenre] = useState("all");
   const [dateFilter, setDateFilter] = useState<DateFilter>("all");
   const [sortBy, setSortBy] = useState<SortOption>("popular");
   const [upcomingWindow, setUpcomingWindow] = useState<DateFilter>("week");
+<<<<<<< HEAD
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
@@ -159,11 +259,27 @@ export default function HomePage() {
       active = false;
     };
   }, [reloadKey]);
+=======
+  const [showAllGenres, setShowAllGenres] = useState(false);
+>>>>>>> b0cd2d11369586293231f9125b9cb182c2c74f09
 
   const cities = useMemo(() => [...new Set(events.map(getCity).filter(Boolean))].sort((a, b) => a.localeCompare(b, "id")), [events]);
+  const genreSummaries = useMemo(
+    () => GENRES.map((item, index) => {
+      const matchingEvents = events.filter((event) => matchesGenre(event, item.value));
+      const imageEvent = matchingEvents[0] || events[index];
+      return {
+        genre: item,
+        count: matchingEvents.length,
+        image: resolveMediaUrl(imageEvent?.poster || ""),
+      };
+    }),
+    [events],
+  );
   const featuredEvents = useMemo(() => {
-    const featured = events.filter((event) => event.featured);
-    return (featured.length ? featured : events).slice(0, 3);
+    const activeEvents = events.filter((event) => event.status === "open");
+    const featured = activeEvents.filter((event) => event.featured);
+    return (featured.length ? featured : activeEvents).slice(0, 3);
   }, [events]);
 
   const filteredEvents = useMemo(() => {
@@ -175,15 +291,30 @@ export default function HomePage() {
     const search = query.trim().toLocaleLowerCase("id");
 
     return events.filter((event) => {
-      const searchable = [event.title, ...(event.artist_names || []), event.artists?.name, event.venue, event.location, event.genre]
+      const searchable = [
+        event.title,
+        ...(event.artist_names || []),
+        ...(event.artists_list?.map((artist) => artist.name) || []),
+        event.artists?.name,
+        event.venue,
+        event.location,
+        event.location_detail?.city,
+        event.location_detail?.name,
+        event.genre,
+        ...(event.artists_list?.map((artist) => artist.genre) || []),
+      ]
         .filter(Boolean).join(" ").toLocaleLowerCase("id");
       if (search && !searchable.includes(search)) return false;
       if (city !== "all" && getCity(event) !== city) return false;
       if (!matchesGenre(event, genre)) return false;
       const eventDate = new Date(event.event_date);
+      eventDate.setHours(0, 0, 0, 0);
       if (dateFilter !== "all" && (eventDate < now || eventDate > end)) return false;
       return true;
     }).sort((a, b) => {
+      const aActive = a.status === "open";
+      const bActive = b.status === "open";
+      if (aActive !== bActive) return aActive ? -1 : 1;
       if (sortBy === "date") return new Date(a.event_date).getTime() - new Date(b.event_date).getTime();
       if (sortBy === "price") return (getLowestPrice(a) ?? Number.MAX_SAFE_INTEGER) - (getLowestPrice(b) ?? Number.MAX_SAFE_INTEGER);
       return events.indexOf(a) - events.indexOf(b);
@@ -196,18 +327,30 @@ export default function HomePage() {
     const end = new Date(now);
     if (upcomingWindow === "week") end.setDate(end.getDate() + 7);
     else if (upcomingWindow === "month") end.setMonth(end.getMonth() + 1);
-    return [...events]
-      .filter((event) => new Date(event.event_date) >= now && (upcomingWindow === "all" || new Date(event.event_date) <= end))
+    return [...filteredEvents]
+      .filter((event) => event.status === "open" && new Date(event.event_date) >= now && (upcomingWindow === "all" || new Date(event.event_date) <= end))
       .sort((a, b) => new Date(a.event_date).getTime() - new Date(b.event_date).getTime())
       .slice(0, 4);
-  }, [events, upcomingWindow]);
+  }, [filteredEvents, upcomingWindow]);
 
   const featureEvent = featuredEvents[0];
-  const recommendations = events.filter((event) => !event.featured && event.id !== featureEvent?.id).slice(0, 4);
+  const recommendations = useMemo(
+    () => events.filter((event) => !event.featured && event.id !== featureEvent?.id).slice(0, 4),
+    [events, featureEvent?.id],
+  );
+  const retryLoadingEvents = () => {
+    void refetchEvents();
+  };
+
+  const showFilteredResults = () => {
+    window.requestAnimationFrame(() => {
+      document.getElementById("filtered-results")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  };
 
   const applyGenre = (value: string) => {
     setGenre(value);
-    document.getElementById("event-results")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    showFilteredResults();
   };
 
   return (
@@ -215,7 +358,7 @@ export default function HomePage() {
       <Navbar />
       <main className="pb-20 pt-16 sm:pt-16">
         <section className="relative isolate overflow-hidden bg-[#071331] text-white">
-          <Image src="/background-header.png" alt="" fill priority sizes="100vw" className="home-header-drift -z-20 object-cover object-[center_42%] opacity-85" />
+          <Image src="/backround.png" alt="" fill priority sizes="100vw" className="home-header-drift -z-20 object-cover object-[center_42%] opacity-85" />
           <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#071331]/90 via-[#17102d]/52 to-[#17102d]/10" />
           <div className="absolute inset-0 -z-10 bg-gradient-to-t from-[#071331]/45 via-transparent to-[#071331]/10" />
           <div className="absolute inset-0 -z-10 bg-[linear-gradient(to_right,rgba(255,255,255,.04)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,.04)_1px,transparent_1px)] bg-[size:3rem_3rem] [mask-image:linear-gradient(to_right,#000,transparent_88%)]" />
@@ -266,30 +409,30 @@ export default function HomePage() {
               <label className="flex min-h-12 items-center gap-3 rounded-xl border border-[#e4deec] bg-[#f8f6fb] px-3.5 focus-within:border-[#6264b5] focus-within:ring-4 focus-within:ring-[#6264b5]/15">
                 <Search className="h-4 w-4 shrink-0 text-[#6264b5]" />
                 <span className="sr-only">Cari konser atau artis</span>
-                <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Konser, artis, atau venue" className="min-w-0 flex-1 bg-transparent text-xs font-medium outline-none placeholder:text-[#9691a1]" />
-                {query ? <button type="button" aria-label="Hapus pencarian" onClick={() => setQuery("")}><X className="h-4 w-4 text-[#898396]" /></button> : null}
+                <input value={query} onChange={(event) => setQuery(event.target.value)} onBlur={showFilteredResults} placeholder="Konser, artis, atau venue" className="min-w-0 flex-1 bg-transparent text-xs font-medium outline-none placeholder:text-[#9691a1]" />
+                {query ? <button type="button" aria-label="Hapus pencarian" onClick={() => { setQuery(""); showFilteredResults(); }}><X className="h-4 w-4 text-[#898396]" /></button> : null}
               </label>
               <label className="flex min-h-12 items-center gap-2.5 rounded-xl border border-[#e4deec] bg-[#f8f6fb] px-3.5 text-xs">
                 <MapPin className="h-4 w-4 shrink-0 text-[#6264b5]" /><span className="sr-only">Pilih kota</span>
-                <select value={city} onChange={(event) => setCity(event.target.value)} className="w-full bg-transparent font-semibold outline-none">
+                <select value={city} onChange={(event) => { setCity(event.target.value); showFilteredResults(); }} className="w-full bg-transparent font-semibold outline-none">
                   <option value="all">Semua kota</option>{cities.map((item) => <option key={item} value={item}>{item}</option>)}
                 </select>
               </label>
               <label className="flex min-h-12 items-center gap-2.5 rounded-xl border border-[#e4deec] bg-[#f8f6fb] px-3.5 text-xs">
                 <Music2 className="h-4 w-4 shrink-0 text-[#6264b5]" /><span className="sr-only">Pilih genre</span>
-                <select value={genre} onChange={(event) => setGenre(event.target.value)} className="w-full bg-transparent font-semibold outline-none">
+                <select value={genre} onChange={(event) => { setGenre(event.target.value); showFilteredResults(); }} className="w-full bg-transparent font-semibold outline-none">
                   <option value="all">Semua genre</option>{GENRES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
                 </select>
               </label>
               <label className="flex min-h-12 items-center gap-2.5 rounded-xl border border-[#e4deec] bg-[#f8f6fb] px-3.5 text-xs">
                 <CalendarDays className="h-4 w-4 shrink-0 text-[#6264b5]" /><span className="sr-only">Filter tanggal</span>
-                <select value={dateFilter} onChange={(event) => setDateFilter(event.target.value as DateFilter)} className="w-full bg-transparent font-semibold outline-none">
+                <select value={dateFilter} onChange={(event) => { setDateFilter(event.target.value as DateFilter); showFilteredResults(); }} className="w-full bg-transparent font-semibold outline-none">
                   <option value="all">Semua tanggal</option><option value="week">7 hari ke depan</option><option value="month">30 hari ke depan</option>
                 </select>
               </label>
               <label className="flex min-h-12 items-center gap-2.5 rounded-xl border border-[#e4deec] bg-[#f8f6fb] px-3.5 text-xs">
                 <ArrowDownUp className="h-4 w-4 shrink-0 text-[#6264b5]" /><span className="sr-only">Urutkan konser</span>
-                <select value={sortBy} onChange={(event) => setSortBy(event.target.value as SortOption)} className="w-full bg-transparent font-semibold outline-none">
+                <select value={sortBy} onChange={(event) => { setSortBy(event.target.value as SortOption); showFilteredResults(); }} className="w-full bg-transparent font-semibold outline-none">
                   <option value="popular">Populer</option><option value="date">Tanggal terdekat</option><option value="price">Harga terendah</option>
                 </select>
               </label>
@@ -297,7 +440,7 @@ export default function HomePage() {
             <div className="mt-4 flex flex-wrap items-center gap-2">
               <span className="mr-1 text-[10px] font-bold uppercase tracking-wider text-[#858091]">Genre cepat</span>
               {GENRES.map((item) => (
-                <button key={item.value} type="button" onClick={() => setGenre(genre === item.value ? "all" : item.value)} className={`rounded-full px-3 py-1.5 text-[10px] font-bold transition ${genre === item.value ? "bg-[#071653] text-white" : "bg-[#efebf5] text-[#5c5570] hover:bg-[#e4dced]"}`}>
+                <button key={item.value} type="button" onClick={() => { setGenre(genre === item.value ? "all" : item.value); showFilteredResults(); }} className={`rounded-full px-3 py-1.5 text-[10px] font-bold transition ${genre === item.value ? "bg-[#071653] text-white" : "bg-[#efebf5] text-[#5c5570] hover:bg-[#e4dced]"}`}>
                   {item.label}
                 </button>
               ))}
@@ -309,9 +452,7 @@ export default function HomePage() {
         <section className="mx-auto mt-14 max-w-7xl px-5 sm:px-8">
           <SectionTitle eyebrow="Pilih suasana" title="Jelajahi berdasarkan genre" detail="Temukan panggung yang sesuai dengan musik favoritmu." />
           <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            {GENRES.map((item, index) => {
-              const art = events.find((event) => matchesGenre(event, item.value)) || events[index];
-              const image = resolveMediaUrl(art?.poster || "");
+            {genreSummaries.slice(0, showAllGenres ? GENRES.length : 6).map(({ genre: item, count, image }) => {
               return (
                 <button key={item.value} type="button" onClick={() => applyGenre(item.value)} className="group relative isolate min-h-32 overflow-hidden rounded-2xl bg-[#211634] text-left text-white transition hover:-translate-y-1 hover:shadow-xl sm:min-h-40">
                   {image ? <Image src={image} alt="" fill sizes="(max-width: 768px) 45vw, 16vw" className="-z-20 object-cover opacity-65 transition duration-700 group-hover:scale-110" /> : null}
@@ -319,12 +460,35 @@ export default function HomePage() {
                   <span className="absolute bottom-3 left-3 right-3">
                     <span className="mb-2 flex h-8 w-8 items-center justify-center rounded-xl border border-white/20 bg-white/10 backdrop-blur"><Music2 className="h-4 w-4" /></span>
                     <span className="block text-sm font-extrabold">{item.label}</span>
-                    <span className="mt-0.5 block text-[9px] font-medium text-white/65">{events.filter((event) => matchesGenre(event, item.value)).length} konser</span>
+                    <span className="mt-0.5 block text-[9px] font-medium text-white/65">{count} konser</span>
                   </span>
                 </button>
               );
             })}
           </div>
+          {GENRES.length > 6 ? (
+            <div className="mt-5 flex justify-center">
+              <button
+                type="button"
+                onClick={() => setShowAllGenres((current) => !current)}
+                aria-expanded={showAllGenres}
+                className="inline-flex items-center gap-2 rounded-full border border-[#ded5e9] bg-white px-4 py-2.5 text-xs font-bold text-[#624589] shadow-sm transition hover:border-[#bda9d5] hover:bg-[#faf8fc]"
+              >
+                {showAllGenres ? "Lihat lebih sedikit" : "Lihat lebih banyak"}
+                <ChevronRight className={`h-4 w-4 transition-transform ${showAllGenres ? "-rotate-90" : "rotate-90"}`} />
+              </button>
+            </div>
+          ) : null}
+        </section>
+
+        <section id="filtered-results" className="mx-auto mt-8 max-w-7xl scroll-mt-24 px-5 sm:px-8">
+          <div className="flex items-end justify-between gap-4">
+            <SectionTitle eyebrow="Hasil pencarian" title="Konser sesuai pilihanmu" detail="Daftar ini diperbarui berdasarkan kata kunci dan filter yang dipilih." />
+            <span className="shrink-0 text-xs font-semibold text-[#777087]">{filteredEvents.length} event</span>
+          </div>
+          {loading ? <div className="mt-5 flex min-h-48 items-center justify-center rounded-2xl bg-white"><Loading message="Memuat konser..." /></div> : error ? <InlineError message={error} onRetry={retryLoadingEvents} /> : filteredEvents.length ? (
+            <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{filteredEvents.map((event) => <DiscoveryCard key={event.id} event={event} isMember={Boolean(user)} />)}</div>
+          ) : <EmptyEvents />}
         </section>
 
         <section className="mx-auto mt-16 max-w-7xl px-5 sm:px-8">
@@ -332,27 +496,19 @@ export default function HomePage() {
             <SectionTitle eyebrow="Kurasi Tixora" title="Konser unggulan" detail="Pilihan event yang sedang jadi sorotan." />
             <Link href={user ? "/home/events" : "/events"} className="mb-1 hidden items-center gap-1 text-xs font-bold text-[#71518f] hover:text-[#291941] sm:inline-flex">Semua konser <ArrowRight className="h-3.5 w-3.5" /></Link>
           </div>
+<<<<<<< HEAD
           {loading ? <div className="mt-5 flex min-h-48 items-center justify-center rounded-2xl bg-white"><Loading message="Memuat konser pilihan..." /></div> : error ? <InlineError message={error} onRetry={() => { setLoading(true); setError(""); setReloadKey((key) => key + 1); }} /> : featuredEvents.length ? (
+=======
+          {loading ? <div className="mt-5 flex min-h-48 items-center justify-center rounded-2xl bg-white"><Loading message="Memuat konser pilihan..." /></div> : error ? <InlineError message={error} onRetry={retryLoadingEvents} /> : featuredEvents.length ? (
+>>>>>>> b0cd2d11369586293231f9125b9cb182c2c74f09
             <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{featuredEvents.map((event) => <DiscoveryCard key={event.id} event={event} isMember={Boolean(user)} />)}</div>
           ) : <EmptyEvents />}
-        </section>
-
-        <section className="mt-16 border-y border-[#e5dced] bg-[#eee9f4] py-12 sm:py-14">
-          <div className="mx-auto max-w-7xl px-5 sm:px-8">
-            <div className="flex items-end justify-between gap-4">
-              <SectionTitle eyebrow="Sedang diminati" title="Trending konser" detail="Urutan populer mengikuti data event yang tersedia." />
-              <TrendingUp className="mb-1 hidden h-7 w-7 text-[#7959a6] sm:block" />
-            </div>
-            {loading ? <div className="mt-5 flex min-h-48 items-center justify-center rounded-2xl bg-white"><Loading message="Memuat event populer..." /></div> : filteredEvents.length ? (
-              <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{filteredEvents.slice(0, 4).map((event) => <DiscoveryCard key={event.id} event={event} isMember={Boolean(user)} />)}</div>
-            ) : <EmptyEvents />}
-          </div>
         </section>
 
         <section id="event-results" className="mx-auto mt-16 max-w-7xl scroll-mt-28 px-5 sm:px-8">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <SectionTitle eyebrow="Jadwal terbaru" title="Konser yang akan datang" detail="Saring jadwal menurut waktu, lokasi, genre, atau harga." />
-              <div className="flex rounded-xl border border-[#e1d9e9] bg-[#fffdfc] p-1">
+            <div className="flex rounded-xl border border-[#e1d9e9] bg-[#fffdfc] p-1">
               {(["week", "month", "all"] as DateFilter[]).map((period) => (
                 <button key={period} type="button" onClick={() => setUpcomingWindow(period)} className={`rounded-lg px-3 py-2 text-[10px] font-bold transition ${upcomingWindow === period ? "bg-[#071653] text-white" : "text-[#655e75] hover:text-[#071653]"}`}>
                   {period === "week" ? "Minggu ini" : period === "month" ? "Bulan ini" : "Semua"}
@@ -360,7 +516,7 @@ export default function HomePage() {
               ))}
             </div>
           </div>
-          {loading ? <div className="mt-5 flex min-h-48 items-center justify-center rounded-2xl bg-white"><Loading message="Memuat jadwal..." /></div> : upcomingEvents.length ? (
+          {loading ? <div className="mt-5 flex min-h-48 items-center justify-center rounded-2xl bg-white"><Loading message="Memuat jadwal..." /></div> : error ? <InlineError message={error} onRetry={retryLoadingEvents} /> : upcomingEvents.length ? (
             <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{upcomingEvents.map((event) => <DiscoveryCard key={event.id} event={event} isMember={Boolean(user)} />)}</div>
           ) : <p className="mt-5 rounded-2xl border border-dashed border-[#d6cde1] bg-white p-8 text-center text-sm text-[#777083]">Belum ada konser pada periode ini. Coba lihat semua jadwal.</p>}
           <div className="mt-5 text-center"><Link href={user ? "/home/events" : "/events"} className="inline-flex items-center gap-2 rounded-xl border border-[#6264b5] bg-gradient-to-r from-[#6264b5] to-[#51539f] px-5 py-3 text-xs font-extrabold text-white shadow-[0_10px_24px_-12px_rgba(81,83,159,.75)] transition hover:-translate-y-0.5 hover:from-[#7072c7] hover:to-[#6264b5] hover:shadow-[0_14px_28px_-12px_rgba(81,83,159,.85)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6264b5]">Jelajahi seluruh jadwal <ArrowRight className="h-4 w-4" /></Link></div>
@@ -369,9 +525,8 @@ export default function HomePage() {
         <section className="mx-auto mt-16 max-w-7xl px-5 sm:px-8">
           <div className="flex items-end justify-between gap-4">
             <SectionTitle eyebrow="Pilihan berikutnya" title="Mungkin kamu suka" detail="Rekomendasi dari event yang tersedia saat ini." />
-            <Sparkles className="mb-1 hidden h-6 w-6 text-[#8767a8] sm:block" />
           </div>
-          {loading ? <div className="mt-5 flex min-h-48 items-center justify-center rounded-2xl bg-white"><Loading message="Menyiapkan rekomendasi..." /></div> : recommendations.length ? (
+          {loading ? <div className="mt-5 flex min-h-48 items-center justify-center rounded-2xl bg-white"><Loading message="Menyiapkan rekomendasi..." /></div> : error ? <InlineError message={error} onRetry={retryLoadingEvents} /> : recommendations.length ? (
             <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{recommendations.map((event) => <DiscoveryCard key={event.id} event={event} isMember={Boolean(user)} />)}</div>
           ) : <EmptyEvents />}
         </section>

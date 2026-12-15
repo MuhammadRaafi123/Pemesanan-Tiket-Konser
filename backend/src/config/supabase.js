@@ -12,6 +12,12 @@ if (!supabaseUrl || !supabaseServiceRoleKey) {
   );
 }
 
+if (supabaseServiceRoleKey.startsWith("sb_publishable_")) {
+  throw new Error(
+    "SUPABASE_SERVICE_ROLE_KEY berisi Publishable key. Ganti dengan Secret/service_role key dari Supabase Project Settings > API Keys."
+  );
+}
+
 const supabase = createClient(
   supabaseUrl,
   supabaseServiceRoleKey

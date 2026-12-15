@@ -7,7 +7,7 @@ import type { Artist } from "../types";
 import { EventCard } from "@/features/events/components/EventCard";
 import { Stagger, Reveal } from "@/components/shared/Reveal";
 import { useToast } from "@/components/shared/ToastProvider";
-import { resolveMediaUrl } from "@/lib/media";
+import { isExternalImageUrl, resolveMediaUrl } from "@/lib/media";
 import { usePathname } from "next/navigation";
 
 interface ArtistInfoProps {
@@ -64,6 +64,7 @@ export function ArtistInfo({ artist }: ArtistInfoProps) {
                   alt={artist.name}
                   fill
                   priority
+                  unoptimized={isExternalImageUrl(artist.photo)}
                   sizes="160px"
                   className="object-cover"
                 />

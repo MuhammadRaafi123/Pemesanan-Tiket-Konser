@@ -8,6 +8,16 @@ import type {
   TicketCategory,
 } from "./types";
 
+const DEMO_EVENT_ID_OFFSET = 900000;
+
+function getCurrentEventStatus(status: Event["status"], eventDate: string): Event["status"] {
+  const eventTimestamp = new Date(eventDate).getTime();
+  if (status === "open" && Number.isFinite(eventTimestamp) && eventTimestamp <= Date.now()) {
+    return "closed";
+  }
+  return status;
+}
+
 
 // =========================================
 // SHARED DUMMY API HELPERS
@@ -245,7 +255,7 @@ export function mapEvent(event: DummyEvent): Event {
     venue: event.location?.name,
     event_date: event.event_date,
     poster: event.poster,
-    status: event.status,
+    status: getCurrentEventStatus(event.status, event.event_date),
     artists: artistsList[0],
     artists_list: artistsList,
     artist_names: event.artist_names || artistsList.map(
@@ -280,6 +290,47 @@ export function mapEvent(event: DummyEvent): Event {
   };
 }
 
+export function mapDatabaseEvent(event: Event): Event {
+  const performances = (event.performances ?? [])
+    .slice()
+    .sort((a, b) => a.sort_order - b.sort_order);
+  const performers = performances
+    .map((performance) => performance.artist)
+    .filter((artist): artist is Artist => Boolean(artist));
+  const artists = (performers.length > 0
+    ? performers
+    : event.artists
+      ? [event.artists]
+      : []).map((artist) => ({
+        ...artist,
+        slug: artist.slug ?? `db-artist-${artist.id}`,
+      }));
+  const ticketCategories = event.ticket_categories ?? [];
+
+  return {
+    ...event,
+    status: getCurrentEventStatus(event.status, event.event_date),
+    slug: event.slug ?? String(event.id),
+    performances,
+    artists: artists[0],
+    artists_list: artists,
+    artist_names: artists.map((artist) => artist.name),
+    ticket_categories: ticketCategories,
+    min_price: ticketCategories.length > 0
+      ? Math.min(...ticketCategories.map((category) => Number(category.price)))
+      : event.min_price,
+    total_quota: ticketCategories.reduce(
+      (total, category) => total + Number(category.quota),
+      0,
+    ),
+    total_remaining: ticketCategories.reduce(
+      (total, category) =>
+        total + Math.max(Number(category.remaining) - Number(category.reserved ?? 0), 0),
+      0,
+    ),
+  };
+}
+
 
 // =========================================
 // FETCHERS (dummy API)
@@ -296,26 +347,106 @@ export type EventQuery = {
   sort?: "asc" | "desc" | "price" | "popular";
   page?: number;
   limit?: number;
+  date_from?: string;
+  date_to?: string;
 };
 
 export async function fetchEvents(
   query: EventQuery = {}
 ): Promise<Event[]> {
-  const response = await api.get<
-    ApiResponse<DummyList<DummyEvent>>
-  >("/dummy/events", { params: query });
+  const databaseResponse = await api.get<ApiResponse<Event[]>>("/events");
+  const databaseEvents = (databaseResponse.data?.data ?? [])
+    .filter((event) => !query.status || event.status === query.status)
+    .map(mapDatabaseEvent)
+    .filter((event) => {
+      const artists = event.artists_list ?? [];
+      const searchable = [
+        event.title,
+        event.description,
+        event.location,
+        event.genre,
+        ...artists.flatMap((artist) => [artist.name, artist.genre, artist.slug]),
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLocaleLowerCase("id");
 
-  return (
-    response.data?.data?.items?.map(mapEvent) || []
-  );
+      if (query.search && !searchable.includes(query.search.toLocaleLowerCase("id"))) {
+        return false;
+      }
+      if (query.artist && !artists.some((artist) =>
+        [String(artist.id), artist.name, artist.slug]
+          .filter(Boolean)
+          .some((value) => value!.toLocaleLowerCase("id").includes(query.artist!.toLocaleLowerCase("id")))
+      )) {
+        return false;
+      }
+      if (
+        query.city &&
+        !event.location.toLocaleLowerCase("id").includes(query.city.toLocaleLowerCase("id"))
+      ) {
+        return false;
+      }
+      if (
+        query.location &&
+        ![event.location, event.venue]
+          .filter(Boolean)
+          .some((value) => value!.toLocaleLowerCase("id").includes(query.location!.toLocaleLowerCase("id")))
+      ) {
+        return false;
+      }
+      if (query.genre && !searchable.includes(query.genre.toLocaleLowerCase("id"))) return false;
+      if (query.featured !== undefined && Boolean(event.featured) !== query.featured) return false;
+
+      const eventDate = new Date(event.event_date).getTime();
+      const dateFrom = query.date_from ? new Date(query.date_from).getTime() : Number.NaN;
+      const dateTo = query.date_to ? new Date(query.date_to).getTime() : Number.NaN;
+      if (Number.isFinite(dateFrom) && eventDate < dateFrom) return false;
+      if (Number.isFinite(dateTo) && eventDate > dateTo) return false;
+      return true;
+    });
+
+  const events = databaseEvents;
+  const direction = query.sort === "desc" ? -1 : 1;
+  events.sort((a, b) => {
+    const aActive = a.status === "open";
+    const bActive = b.status === "open";
+    if (aActive !== bActive) return aActive ? -1 : 1;
+    if (query.sort === "price") {
+      return (a.min_price ?? Number.POSITIVE_INFINITY) - (b.min_price ?? Number.POSITIVE_INFINITY);
+    }
+    if (query.sort === "popular") {
+      return (a.total_remaining ?? 0) - (b.total_remaining ?? 0);
+    }
+    return direction * (new Date(a.event_date).getTime() - new Date(b.event_date).getTime());
+  });
+
+  const page = Math.max(1, query.page ?? 1);
+  const limit = Math.max(1, query.limit ?? 20);
+  return events.slice((page - 1) * limit, page * limit);
 }
 
 export async function fetchEventById(
   id: number | string
 ): Promise<Event | null> {
+  const normalizedId = String(id);
+  if (/^\d+$/.test(normalizedId)) {
+    try {
+      const response = await api.get<ApiResponse<Event>>(`/events/${normalizedId}`);
+      if (response.data?.data) return mapDatabaseEvent(response.data.data);
+    } catch (requestError) {
+      const status = typeof requestError === "object" && requestError && "response" in requestError
+        ? (requestError as { response?: { status?: number } }).response?.status
+        : undefined;
+      if (status !== 404) throw requestError;
+    }
+
+    if (Number(normalizedId) < DEMO_EVENT_ID_OFFSET) return null;
+  }
+
   const response = await api.get<
     ApiResponse<DummyEvent>
-  >(`/dummy/events/${id}`);
+  >(`/dummy/events/${normalizedId}`);
 
   if (!response.data?.data) {
     return null;

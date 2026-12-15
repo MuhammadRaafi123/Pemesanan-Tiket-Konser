@@ -1,70 +1,33 @@
-import api from "@/lib/axios";
-import type { ApiResponse } from "@/types/api";
-import type { User } from "@/features/auth/types";
+import { getProfile as getAccountProfile, updateProfile as saveAccountProfile } from "@/features/auth/api";
 import type { UserProfile } from "./types";
 
-function getStoredUser(): UserProfile {
-  if (typeof window === "undefined") {
-    return {
-      id: 0,
-      name: "Tamu",
-      email: "",
-      role: "customer",
-      tickets_count: 0,
-      orders_count: 0,
-      favorite_genre: "",
-      joined_date: "",
-    };
-  }
-
-  try {
-    const storedUser = window.localStorage.getItem("user");
-    if (storedUser) {
-      const user = JSON.parse(storedUser) as User;
-      return {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        phone: user.phone || "",
-        role: user.role,
-        tickets_count: 0,
-        orders_count: 0,
-        favorite_genre: "",
-        joined_date: user.created_at || "",
-      };
-    }
-  } catch {
-    // Continue with the guest-safe profile below.
-  }
-
+function toUserProfile(user: Awaited<ReturnType<typeof getAccountProfile>>, current?: UserProfile): UserProfile {
   return {
-    id: 0,
-    name: "Tamu",
-    email: "",
-    role: "customer",
-    tickets_count: 0,
-    orders_count: 0,
-    favorite_genre: "",
-    joined_date: "",
+    ...current,
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    phone: user.phone || "",
+    role: user.role,
+    favorite_genre: user.favorite_genre || "",
+    joined_date: user.created_at || current?.joined_date || "",
+    tickets_count: user.tickets_count ?? current?.tickets_count ?? 0,
+    orders_count: user.orders_count ?? current?.orders_count ?? 0,
   };
 }
 
 export async function fetchProfile(): Promise<UserProfile> {
-  try {
-    const response = await api.get<ApiResponse<UserProfile>>("/auth/profile");
-    if (response.data?.data) {
-      return response.data.data;
-    }
-  } catch {
-    // The caller can still render a safe local profile.
-  }
-
-  return getStoredUser();
+  const user = await getAccountProfile();
+  return toUserProfile(user);
 }
 
 export async function updateProfile(data: Partial<UserProfile>): Promise<UserProfile> {
-  // The current backend exposes profile reads only. Keep the UI responsive,
-  // but merge the requested fields into the locally available profile.
   const current = await fetchProfile();
-  return { ...current, ...data };
+  const user = await saveAccountProfile({
+    name: data.name ?? current.name,
+    email: data.email ?? current.email,
+    phone: data.phone ?? current.phone,
+    favorite_genre: data.favorite_genre ?? current.favorite_genre,
+  });
+  return toUserProfile(user, current);
 }

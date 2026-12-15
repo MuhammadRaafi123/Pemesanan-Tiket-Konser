@@ -34,11 +34,23 @@ const configuredOrigins = [
   "http://127.0.0.1:3001",
 ].filter(Boolean);
 
+const isLocalDevelopmentOrigin = (origin) => {
+  try {
+    const parsed = new URL(origin);
+    return parsed.protocol === "http:" && ["localhost", "127.0.0.1", "::1"].includes(parsed.hostname);
+  } catch {
+    return false;
+  }
+};
+
 const isPrivateLanOrigin = (origin) => {
   try {
     const parsed = new URL(origin);
     const port = Number(parsed.port);
-    if (parsed.protocol !== "http:" || !Number.isInteger(port) || port < 3000 || port > 3010) return false;
+    const isDevelopmentPort = (port >= 3000 && port <= 3010) ||
+      (port >= 19000 && port <= 19010) ||
+      port === 8081 || port === 8082;
+    if (parsed.protocol !== "http:" || !Number.isInteger(port) || !isDevelopmentPort) return false;
     const parts = parsed.hostname.split(".").map(Number);
     if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return false;
     return parts[0] === 10 ||
@@ -52,7 +64,7 @@ const isPrivateLanOrigin = (origin) => {
 app.use(
   cors({
     origin: (origin, callback) => {
-      if (!origin || configuredOrigins.includes(origin) || isPrivateLanOrigin(origin)) {
+      if (!origin || configuredOrigins.includes(origin) || isLocalDevelopmentOrigin(origin) || isPrivateLanOrigin(origin)) {
         callback(null, true);
         return;
       }

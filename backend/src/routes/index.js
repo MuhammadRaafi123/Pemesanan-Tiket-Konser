@@ -9,6 +9,7 @@ import paymentRoutes from "./payment.routes.js";
 import dashboardRoutes from "./dashboard.routes.js";
 import adminOrderRoutes from "./adminOrder.routes.js";
 import adminUserRoutes from "./adminUser.routes.js";
+import catalogRequestRoutes from "./catalogRequest.routes.js";
 import dummyConcertRoutes from "./dummyConcert.routes.js";
 
 const router = express.Router();
@@ -57,6 +58,11 @@ router.use(
 router.use(
   "/users",
   adminUserRoutes
+);
+
+router.use(
+  "/catalog-requests",
+  catalogRequestRoutes
 );
 
 router.use(

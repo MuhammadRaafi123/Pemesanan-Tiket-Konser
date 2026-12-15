@@ -10,7 +10,10 @@ export interface AdminOrder extends Order {
       events?: { id: number | string; title: string };
     };
   })[];
-  payments?: {
+  payments?: AdminPayment[] | AdminPayment;
+}
+
+export interface AdminPayment {
     id: number | string;
     status: string;
     payment_method: string;
@@ -19,7 +22,10 @@ export interface AdminOrder extends Order {
     paid_amount?: number;
     proof_image?: string;
     verified_at?: string;
-  }[];
+}
+
+export function getAdminOrderPayment(order: AdminOrder): AdminPayment | undefined {
+  return Array.isArray(order.payments) ? order.payments[0] : order.payments;
 }
 
 export async function fetchAdminOrders(): Promise<AdminOrder[]> {

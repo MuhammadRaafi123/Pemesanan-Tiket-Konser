@@ -18,13 +18,17 @@ export default function SingleTicketPage() {
   const id = params.id as string;
 
   const [ticket, setTicket] = useState<UserTicket | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let active = true;
     if (!id) return;
+<<<<<<< HEAD
+=======
+    setLoadError("");
+>>>>>>> b0cd2d11369586293231f9125b9cb182c2c74f09
 
     fetchTicketById(id)
       .then((data) => {

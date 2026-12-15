@@ -300,7 +300,7 @@ export const getOrderById = async (
     // =========================================
 
     if (
-      req.user.role !== "admin" &&
+      !["admin", "super_admin"].includes(req.user.role) &&
       data.user_id !== req.user.id
     ) {
       return errorResponse(

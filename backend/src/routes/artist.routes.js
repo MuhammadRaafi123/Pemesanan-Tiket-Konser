@@ -50,7 +50,7 @@ router.get(
 router.post(
   "/",
   authenticate,
-  authorize("admin"),
+  authorize("admin", "super_admin"),
   upload.single("photo"),
   validate(createArtistSchema),
   createArtist
@@ -61,7 +61,7 @@ router.post(
 router.put(
   "/:id",
   authenticate,
-  authorize("admin"),
+  authorize("admin", "super_admin"),
   upload.single("photo"),
   validate(updateArtistSchema),
   updateArtist
@@ -72,7 +72,7 @@ router.put(
 router.delete(
   "/:id",
   authenticate,
-  authorize("admin"),
+  authorize("admin", "super_admin"),
   deleteArtist
 );
 

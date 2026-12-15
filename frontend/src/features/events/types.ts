@@ -26,6 +26,15 @@ export interface Artist {
   };
 }
 
+export interface EventPerformance {
+  id?: number | string;
+  artist_id: number | string;
+  start_time?: string | null;
+  end_time?: string | null;
+  sort_order: number;
+  artist?: Artist | null;
+}
+
 export interface EventLocation {
   id: number | string;
   slug: string;
@@ -67,6 +76,13 @@ export interface SetlistEntry {
   artist: Artist | null;
 }
 
+export interface EventSetlistItem {
+  order: number;
+  title: string;
+  artist_name?: string | null;
+  note?: string | null;
+}
+
 export interface Event {
   id: number | string;
   slug?: string;
@@ -81,8 +97,9 @@ export interface Event {
   artists?: Artist;
   artists_list?: Artist[];
   artist_names?: string[];
+  performances?: EventPerformance[];
   ticket_categories?: TicketCategory[];
-  setlist?: SetlistEntry[];
+  setlist?: (SetlistEntry | EventSetlistItem)[];
   setlist_count?: number;
   location_detail?: EventLocation | null;
   highlights?: string[];

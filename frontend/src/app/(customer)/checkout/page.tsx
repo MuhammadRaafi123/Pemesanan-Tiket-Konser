@@ -166,8 +166,8 @@ export default function CheckoutPage() {
                   <div className="mt-5 flex gap-3 rounded-2xl border border-[#b99fff]/20 bg-[#9673ff]/10 p-3.5 text-left">
                     <QrCode className="mt-0.5 h-4 w-4 shrink-0 text-[#c4b2ff]" />
                     <div>
-                      <p className="text-xs font-bold text-white">QR demo tersedia setelah pesanan dibuat</p>
-                      <p className="mt-1 text-[10px] leading-4 text-[#bdb3d2]">Pindai QR di halaman berikutnya, lalu tekan simulasi pembayaran. Tidak ada saldo sungguhan yang ditagih.</p>
+                      <p className="text-xs font-bold text-white">Pembayaran aman melalui Midtrans</p>
+                      <p className="mt-1 text-[10px] leading-4 text-[#bdb3d2]">Setelah pesanan dibuat, pilih metode pembayaran yang tersedia di halaman Midtrans Snap.</p>
                     </div>
                   </div>
                   <button type="button" onClick={handlePlaceOrder} disabled={isSubmitting} className="mt-6 flex w-full items-center justify-center gap-2 rounded-full bg-linear-to-r from-[#9673ff] to-[#7048e8] px-5 py-3.5 text-sm font-bold text-white shadow-[0_12px_30px_-12px_rgba(145,109,255,.85)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60">

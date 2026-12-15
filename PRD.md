@@ -65,6 +65,7 @@ Semua data tersimpan pada database dan diakses melalui REST API.
 Hak akses:
 
 - Login
+- Mengubah kata sandi dari profil dengan memverifikasi kata sandi saat ini
 - Mengelola Event
 - Mengelola Artis
 - Mengelola Kategori Tiket
@@ -142,8 +143,9 @@ Data Event:
 - Deskripsi
 - Lokasi
 - Tanggal
-- Jam
-- Poster
+- Jam mulai event
+- Lineup satu atau beberapa artis, masing-masing dengan jam tampil dan jam selesai opsional
+- Poster (unggah file)
 - Status Event
 
 ---
@@ -153,7 +155,7 @@ Data Event:
 Data:
 
 - Nama Artis
-- Foto
+- Foto (unggah file)
 - Deskripsi
 
 ---
@@ -526,7 +528,16 @@ Bottom Navigation:
 | name | varchar |
 | email | varchar |
 | password | varchar |
-| role | enum(admin,customer) |
+| role | enum(customer,staff,admin,super_admin) |
+
+### Hak Akses Berdasarkan Role
+
+| Role | Tugas dan akses |
+|------|-----------------|
+| Customer | Melihat event, memesan dan membayar tiket, serta mengakses pesanan dan tiket miliknya. |
+| Staff | Melihat dashboard, artis, event, dan pesanan; melayani penjualan offline dan check-in; mengajukan penambahan artis/event untuk persetujuan admin. Tidak dapat mengubah katalog aktif atau mengelola akun. |
+| Admin | Mengelola artis, event, kategori tiket, pesanan, verifikasi pembayaran, dashboard, dan meninjau permintaan katalog dari staff. |
+| Super admin | Semua akses admin, ditambah melihat pengguna dan mengubah role akun. |
 
 ---
 
@@ -546,13 +557,28 @@ Bottom Navigation:
 | Field | Type |
 |---------|------|
 | id | bigint |
-| artist_id | FK |
+| artist_id | FK (artis pertama untuk kompatibilitas) |
 | title | varchar |
 | description | text |
 | location | varchar |
 | event_date | datetime |
 | poster | varchar |
 | status | enum(open,closed) |
+
+---
+
+## Tabel Event Performances
+
+| Field | Type |
+|---------|------|
+| id | bigint |
+| event_id | FK |
+| artist_id | FK |
+| start_time | time (nullable) |
+| end_time | time (nullable) |
+| sort_order | integer |
+
+Satu event dapat memiliki satu atau beberapa artis. Waktu mulai dan selesai tiap penampilan bersifat opsional; jika keduanya diisi, jam selesai harus setelah jam mulai.
 
 ---
 
@@ -621,6 +647,8 @@ Users
         Ticket Categories
                   │
               Events
+                  │
+        Event Performances
                   │
               Artists
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
   CalendarDays,
   LoaderCircle,
@@ -15,15 +15,28 @@ import {
   X,
 } from "lucide-react";
 import api from "@/lib/axios";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/components/shared/ToastProvider";
 import { getApiErrorMessage } from "@/lib/apiError";
 import { formatEventDate } from "@/lib/format";
 import { resolveMediaUrl } from "@/lib/media";
-import type { Artist } from "@/features/artists/types";
 import type { Event } from "@/features/events/types";
-import type { ApiResponse } from "@/types/api";
+import { adminQueryDefaults, adminQueryKeys, fetchAdminArtistsList, fetchAdminEventList } from "@/features/admin/queries";
+import { useAuthStore } from "@/stores/authStore";
 
 type EventStatusFilter = "all" | "open" | "closed";
+type PerformanceFormValue = {
+  key: number;
+  artistId: string;
+  startTime: string;
+  endTime: string;
+};
+type SetlistFormValue = {
+  key: number;
+  title: string;
+  artistName: string;
+  note: string;
+};
 
 const field =
   "h-11 w-full rounded-xl border border-white/10 bg-[#11110f] px-3 text-sm text-[#f5f0e5] outline-none transition placeholder:text-white/30 focus:border-[#c9a85e]";
@@ -32,23 +45,58 @@ const inputFile =
 
 function localDateTimeValue(value: string) {
   const date = new Date(value);
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60000)
-    .toISOString()
-    .slice(0, 16);
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(date);
+  const part = (type: string) => parts.find((item) => item.type === type)?.value || "00";
+  return `${part("year")}-${part("month")}-${part("day")}T${part("hour")}:${part("minute")}`;
+}
+
+function jakartaDateTimeIso(value: string) {
+  return new Date(`${value}:00+07:00`).toISOString();
 }
 
 export default function AdminEventsPage() {
   const { success, error } = useToast();
-  const [events, setEvents] = useState<Event[]>([]);
-  const [artists, setArtists] = useState<Artist[]>([]);
-  const [loading, setLoading] = useState(true);
+  const isStaff = useAuthStore((state) => state.user?.role === "staff");
+  const queryClient = useQueryClient();
+  const eventsQuery = useQuery({
+    ...adminQueryDefaults,
+    queryKey: adminQueryKeys.events,
+    queryFn: fetchAdminEventList,
+  });
+  const artistsQuery = useQuery({
+    ...adminQueryDefaults,
+    queryKey: adminQueryKeys.artists,
+    queryFn: fetchAdminArtistsList,
+  });
+  const events = useMemo(() => eventsQuery.data ?? [], [eventsQuery.data]);
+  const artists = useMemo(() => artistsQuery.data ?? [], [artistsQuery.data]);
+  const loading = false;
   const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<EventStatusFilter>("all");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [eventEdit, setEventEdit] = useState<Event | null>(null);
 
-  const [artistId, setArtistId] = useState("");
+  const performanceKey = useRef(1);
+  const setlistKey = useRef(1);
+  const createPerformanceRow = () => ({
+    key: performanceKey.current++,
+    artistId: "",
+    startTime: "",
+    endTime: "",
+  });
+  const [performances, setPerformances] = useState<PerformanceFormValue[]>([
+    { key: 0, artistId: "", startTime: "", endTime: "" },
+  ]);
+  const [setlist, setSetlist] = useState<SetlistFormValue[]>([]);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [location, setLocation] = useState("");
@@ -56,29 +104,14 @@ export default function AdminEventsPage() {
   const [status, setStatus] = useState<"open" | "closed">("open");
   const [poster, setPoster] = useState<File | null>(null);
 
-  const loadData = useCallback(
-    async (showLoading = true) => {
-      if (showLoading) setLoading(true);
-      try {
-        const [eventResponse, artistResponse] = await Promise.all([
-          api.get<ApiResponse<Event[]>>("/events"),
-          api.get<ApiResponse<Artist[]>>("/artists"),
-        ]);
-        setEvents(eventResponse.data.data ?? []);
-        setArtists(artistResponse.data.data ?? []);
-      } catch (err) {
-        error(getApiErrorMessage(err, "Data event tidak dapat dimuat."));
-      } finally {
-        setLoading(false);
-      }
-    },
-    [error],
-  );
-
   useEffect(() => {
-    const timer = window.setTimeout(() => void loadData(), 0);
-    return () => window.clearTimeout(timer);
-  }, [loadData]);
+    if (eventsQuery.error) {
+      error(getApiErrorMessage(eventsQuery.error, "Data event tidak dapat dimuat."));
+    }
+    if (artistsQuery.error) {
+      error(getApiErrorMessage(artistsQuery.error, "Data artis tidak dapat dimuat."));
+    }
+  }, [artistsQuery.error, error, eventsQuery.error]);
 
   const filteredEvents = useMemo(() => {
     const query = search.trim().toLocaleLowerCase("id");
@@ -86,7 +119,12 @@ export default function AdminEventsPage() {
       const matchesStatus = statusFilter === "all" || event.status === statusFilter;
       const matchesSearch =
         !query ||
-        [event.title, event.location, event.artists?.name]
+        [
+          event.title,
+          event.location,
+          event.artists?.name,
+          ...(event.performances ?? []).map((performance) => performance.artist?.name),
+        ]
           .filter(Boolean)
           .some((value) => value!.toLocaleLowerCase("id").includes(query));
       return matchesStatus && matchesSearch;
@@ -95,7 +133,8 @@ export default function AdminEventsPage() {
 
   const resetForm = () => {
     setEventEdit(null);
-    setArtistId("");
+    setPerformances([createPerformanceRow()]);
+    setSetlist([]);
     setTitle("");
     setDescription("");
     setLocation("");
@@ -111,7 +150,30 @@ export default function AdminEventsPage() {
 
   const openEditDialog = (event: Event) => {
     setEventEdit(event);
-    setArtistId(String(event.artist_id ?? ""));
+    const savedPerformances = [...(event.performances ?? [])]
+      .sort((a, b) => a.sort_order - b.sort_order)
+      .map((performance) => ({
+        ...createPerformanceRow(),
+        artistId: String(performance.artist_id),
+        startTime: performance.start_time?.slice(0, 5) ?? "",
+        endTime: performance.end_time?.slice(0, 5) ?? "",
+      }));
+    setPerformances(
+      savedPerformances.length > 0
+        ? savedPerformances
+        : event.artists
+          ? [{
+              ...createPerformanceRow(),
+              artistId: String(event.artists.id),
+            }]
+          : [createPerformanceRow()],
+    );
+    setSetlist((event.setlist ?? []).map((entry) => ({
+      key: setlistKey.current++,
+      title: "song" in entry ? entry.song.title : entry.title,
+      artistName: "song" in entry ? entry.artist?.name ?? "" : entry.artist_name ?? "",
+      note: entry.note ?? "",
+    })));
     setTitle(event.title);
     setDescription(event.description);
     setLocation(event.location);
@@ -121,22 +183,84 @@ export default function AdminEventsPage() {
     setDialogOpen(true);
   };
 
+  const updatePerformance = (
+    index: number,
+    values: Partial<Omit<PerformanceFormValue, "key">>,
+  ) => {
+    setPerformances((current) =>
+      current.map((performance, currentIndex) =>
+        currentIndex === index ? { ...performance, ...values } : performance,
+      ),
+    );
+  };
+
+  const addPerformance = () => {
+    setPerformances((current) => [...current, createPerformanceRow()]);
+  };
+
+  const addSetlistSong = () => {
+    setSetlist((current) => [...current, { key: setlistKey.current++, title: "", artistName: "", note: "" }]);
+  };
+
   const submitEvent = async (formEvent: FormEvent<HTMLFormElement>) => {
     formEvent.preventDefault();
+    if (performances.some((performance) => !performance.artistId)) {
+      error("Pilih artis untuk setiap penampilan.");
+      return;
+    }
+
+    if (performances.some((performance) => performance.endTime && !performance.startTime)) {
+      error("Isi jam mulai jika jam selesai penampilan ditentukan.");
+      return;
+    }
+
+    if (performances.some(
+      (performance) => performance.endTime && performance.endTime <= performance.startTime,
+    )) {
+      error("Jam selesai setiap penampilan harus setelah jam mulai.");
+      return;
+    }
+
     setSaving(true);
     try {
       const body = new FormData();
-      body.append("artist_id", artistId);
       body.append("title", title.trim());
       body.append("description", description.trim());
       body.append("location", location.trim());
-      body.append("event_date", new Date(eventDate).toISOString());
-      if (eventEdit) body.append("status", status);
+      body.append("event_date", jakartaDateTimeIso(eventDate));
+      body.append("status", status);
+      body.append(
+        "performances",
+        JSON.stringify(
+          performances.map((performance, sortOrder) => ({
+            artist_id: Number(performance.artistId),
+            start_time: performance.startTime || null,
+            end_time: performance.endTime || null,
+            sort_order: sortOrder,
+          })),
+        ),
+      );
+      body.append(
+        "setlist",
+        JSON.stringify(
+          setlist
+            .filter((song) => song.title.trim())
+            .map((song, order) => ({
+              order: order + 1,
+              title: song.title.trim(),
+              artist_name: song.artistName.trim() || null,
+              note: song.note.trim() || null,
+            }))
+        ),
+      );
       if (poster) body.append("poster", poster);
 
       if (eventEdit) {
         await api.put(`/events/${eventEdit.id}`, body);
         success("Event berhasil diperbarui.");
+      } else if (isStaff) {
+        await api.post("/catalog-requests/events", body);
+        success("Permintaan event sudah dikirim ke admin.");
       } else {
         await api.post("/events", body);
         success("Event berhasil ditambahkan.");
@@ -144,7 +268,7 @@ export default function AdminEventsPage() {
 
       setDialogOpen(false);
       resetForm();
-      await loadData(false);
+      await queryClient.invalidateQueries({ queryKey: adminQueryKeys.root });
     } catch (err) {
       error(getApiErrorMessage(err, "Event gagal disimpan."));
     } finally {
@@ -165,7 +289,7 @@ export default function AdminEventsPage() {
     try {
       await api.delete(`/events/${event.id}`);
       success("Event berhasil dihapus.");
-      await loadData(false);
+      await queryClient.invalidateQueries({ queryKey: adminQueryKeys.root });
     } catch (err) {
       error(getApiErrorMessage(err, "Event gagal dihapus."));
     } finally {
@@ -181,24 +305,24 @@ export default function AdminEventsPage() {
       <div className="mx-auto max-w-7xl">
         <header className="flex flex-col justify-between gap-5 border-b border-[rgba(201,168,94,0.12)] pb-6 sm:flex-row sm:items-end">
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#c9a85e]/70">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-blue-400">
               Admin · Manajemen event
             </p>
             <h1 className="mt-2 text-2xl font-extrabold tracking-tight sm:text-3xl">
               Kelola Event
             </h1>
             <p className="mt-1 text-sm text-[#817a6a]">
-              Buat dan atur informasi konser yang tersedia untuk pelanggan.
+              {isStaff ? "Ajukan event baru untuk ditinjau admin sebelum masuk ke katalog." : "Buat dan atur informasi konser yang tersedia untuk pelanggan."}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => void loadData()}
-              disabled={loading}
+              onClick={() => void queryClient.invalidateQueries({ queryKey: adminQueryKeys.root })}
+              disabled={eventsQuery.isFetching || artistsQuery.isFetching}
               className="inline-flex h-10 items-center gap-2 rounded-xl border border-[rgba(201,168,94,0.2)] bg-white/[0.03] px-3.5 text-xs font-semibold text-[#c9a85e] transition hover:bg-[#c9a85e]/10 disabled:opacity-50"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+              <RefreshCw className={`h-3.5 w-3.5 ${eventsQuery.isFetching || artistsQuery.isFetching ? "animate-spin" : ""}`} />
               Muat ulang
             </button>
             <button
@@ -208,7 +332,7 @@ export default function AdminEventsPage() {
               className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#c9a85e] px-4 text-xs font-bold text-[#17140d] transition hover:bg-[#dfc786] disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Plus className="h-4 w-4" />
-              Tambah event
+              {isStaff ? "Ajukan event" : "Tambah event"}
             </button>
           </div>
         </header>
@@ -216,8 +340,8 @@ export default function AdminEventsPage() {
         {artists.length === 0 && !loading && (
           <p className="mt-5 rounded-xl border border-amber-400/20 bg-amber-400/[0.06] px-4 py-3 text-xs leading-5 text-amber-200/80">
             Tambahkan artis terlebih dahulu di{" "}
-            <a className="font-semibold underline underline-offset-2" href="/admin/catalog">
-              Katalog
+            <a className="font-semibold underline underline-offset-2" href="/admin/artists">
+              halaman Artis
             </a>{" "}
             sebelum membuat event.
           </p>
@@ -308,7 +432,7 @@ export default function AdminEventsPage() {
                   className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[#c9a85e] px-4 py-2.5 text-xs font-bold text-[#17140d] transition hover:bg-[#dfc786]"
                 >
                   <Plus className="h-4 w-4" />
-                  Tambah event
+                  {isStaff ? "Ajukan event" : "Tambah event"}
                 </button>
               )}
             </div>
@@ -353,13 +477,50 @@ export default function AdminEventsPage() {
                           </div>
                         </td>
                         <td className="px-4 py-4">
-                          <p className="text-xs font-medium text-[#d8d1c1]">
-                            {event.artists?.name ?? "Artis tidak tersedia"}
-                          </p>
+                          {event.performances?.length ? (
+                            <div className="space-y-1">
+                              {event.performances
+                                .slice()
+                                .sort((a, b) => a.sort_order - b.sort_order)
+                                .map((performance) => (
+                                  <p
+                                    key={performance.id ?? `${event.id}-${performance.artist_id}`}
+                                    className="text-xs font-medium text-[#d8d1c1]"
+                                  >
+                                    {performance.artist?.name ?? "Artis tidak tersedia"}
+                                    {performance.start_time && (
+                                      <span className="ml-1 text-[10px] text-[#c9a85e]">
+                                        {performance.start_time.slice(0, 5)}
+                                        {performance.end_time
+                                          ? `–${performance.end_time.slice(0, 5)}`
+                                          : ""}
+                                      </span>
+                                    )}
+                                  </p>
+                                ))}
+                            </div>
+                          ) : (
+                            <p className="text-xs font-medium text-[#d8d1c1]">
+                              {event.artists?.name ?? "Artis tidak tersedia"}
+                            </p>
+                          )}
                           <p className="mt-1 flex items-center gap-1.5 text-[11px] text-[#817a6a]">
                             <MapPin className="h-3 w-3 shrink-0" />
                             <span className="max-w-44 truncate">{event.location}</span>
                           </p>
+                          <div className="mt-2 border-t border-white/[0.06] pt-2">
+                            <p className="text-[10px] font-semibold text-[#aaa69b]">
+                              {event.setlist?.length ? `Setlist · ${event.setlist.length} lagu` : "Setlist belum diisi"}
+                            </p>
+                            {event.setlist?.length ? (
+                              <p className="mt-1 line-clamp-2 text-[10px] leading-4 text-[#817a6a]">
+                                {event.setlist.slice(0, 3).map((song) => "song" in song ? song.song.title : song.title).join(", ")}
+                                {event.setlist.length > 3 ? `, +${event.setlist.length - 3} lagu lainnya` : ""}
+                              </p>
+                            ) : (
+                              <p className="mt-1 text-[10px] text-[#817a6a]">Belum ada setlist</p>
+                            )}
+                          </div>
                         </td>
                         <td className="whitespace-nowrap px-4 py-4 text-xs text-[#d8d1c1]">
                           {formatEventDate(event.event_date, {
@@ -382,7 +543,7 @@ export default function AdminEventsPage() {
                           </span>
                         </td>
                         <td className="px-5 py-4">
-                          <div className="flex justify-end gap-1">
+                          {!isStaff && <div className="flex justify-end gap-1">
                             <button
                               type="button"
                               onClick={() => openEditDialog(event)}
@@ -400,7 +561,7 @@ export default function AdminEventsPage() {
                             >
                               <Trash2 className="h-4 w-4" />
                             </button>
-                          </div>
+                          </div>}
                         </td>
                       </tr>
                     ))}
@@ -436,13 +597,42 @@ export default function AdminEventsPage() {
                           {event.status === "open" ? "Buka" : "Tutup"}
                         </span>
                       </div>
-                      <p className="mt-1 truncate text-xs text-[#c9a85e]">
-                        {event.artists?.name ?? "Artis tidak tersedia"}
-                      </p>
+                      {event.performances?.length ? (
+                        <div className="mt-1 space-y-0.5">
+                          {event.performances
+                            .slice()
+                            .sort((a, b) => a.sort_order - b.sort_order)
+                            .map((performance) => (
+                              <p
+                                key={performance.id ?? `${event.id}-${performance.artist_id}`}
+                                className="truncate text-xs text-[#c9a85e]"
+                              >
+                                {performance.artist?.name ?? "Artis tidak tersedia"}
+                                {performance.start_time
+                                  ? ` · ${performance.start_time.slice(0, 5)}${performance.end_time ? `–${performance.end_time.slice(0, 5)}` : ""}`
+                                  : ""}
+                              </p>
+                            ))}
+                        </div>
+                      ) : (
+                        <p className="mt-1 truncate text-xs text-[#c9a85e]">
+                          {event.artists?.name ?? "Artis tidak tersedia"}
+                        </p>
+                      )}
                       <p className="mt-2 flex items-center gap-1.5 text-[11px] text-[#817a6a]">
                         <MapPin className="h-3 w-3 shrink-0" />
                         <span className="truncate">{event.location}</span>
                       </p>
+                      <div className="mt-2 rounded-lg border border-white/[0.06] bg-black/10 px-2.5 py-2">
+                        <p className="text-[10px] font-semibold text-[#aaa69b]">
+                          {event.setlist?.length ? `Setlist · ${event.setlist.length} lagu` : "Setlist belum diisi"}
+                        </p>
+                        <p className="mt-1 line-clamp-2 text-[10px] leading-4 text-[#817a6a]">
+                          {event.setlist?.length
+                            ? `${event.setlist.slice(0, 3).map((song) => "song" in song ? song.song.title : song.title).join(", ")}${event.setlist.length > 3 ? `, +${event.setlist.length - 3} lagu lainnya` : ""}`
+                            : "Belum ada setlist"}
+                        </p>
+                      </div>
                       <p className="mt-1 text-[11px] text-[#817a6a]">
                         {formatEventDate(event.event_date, {
                           day: "numeric",
@@ -452,7 +642,7 @@ export default function AdminEventsPage() {
                           minute: "2-digit",
                         })}
                       </p>
-                      <div className="mt-2 flex gap-1">
+                      {!isStaff && <div className="mt-2 flex gap-1">
                         <button
                           type="button"
                           onClick={() => openEditDialog(event)}
@@ -470,7 +660,7 @@ export default function AdminEventsPage() {
                           <Trash2 className="h-3 w-3" />
                           Hapus
                         </button>
-                      </div>
+                      </div>}
                     </div>
                   </article>
                 ))}
@@ -509,29 +699,172 @@ export default function AdminEventsPage() {
               Informasi konser
             </p>
             <h2 id="event-dialog-title" className="mt-1 text-xl font-bold">
-              {eventEdit ? "Edit event" : "Tambah event"}
+              {eventEdit ? "Edit event" : isStaff ? "Ajukan event baru" : "Tambah event"}
             </h2>
             <p className="mt-1 pr-8 text-xs leading-5 text-[#817a6a]">
-              Lengkapi detail event. Poster menerima format JPG, PNG, atau WEBP hingga 5 MB.
+              {isStaff ? "Lengkapi detail event. Admin akan meninjau sebelum event ditambahkan." : "Lengkapi detail event. Poster menerima format JPG, PNG, atau WEBP hingga 5 MB."}
             </p>
 
             <form onSubmit={submitEvent} className="mt-5 space-y-4">
-              <label className="block space-y-1.5">
-                <span className="text-xs font-medium text-[#d8d1c1]">Artis</span>
-                <select
-                  required
-                  value={artistId}
-                  onChange={(event) => setArtistId(event.target.value)}
-                  className={field}
-                >
-                  <option value="">Pilih artis</option>
-                  {artists.map((artist) => (
-                    <option key={artist.id} value={artist.id}>
-                      {artist.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-xs font-medium text-[#d8d1c1]">
+                    Lineup artis & jadwal tampil
+                  </span>
+                  <button
+                    type="button"
+                    onClick={addPerformance}
+                    disabled={performances.length >= artists.length}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#c9a85e]/20 px-2.5 text-[11px] font-semibold text-[#dfc786] transition hover:bg-[#c9a85e]/10 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Tambah artis
+                  </button>
+                </div>
+                {performances.map((performance, index) => {
+                  const alreadySelected = new Set(
+                    performances
+                      .filter((_, selectedIndex) => selectedIndex !== index)
+                      .map((item) => item.artistId),
+                  );
+
+                  return (
+                    <div
+                      key={performance.key}
+                      className="rounded-xl border border-white/[0.08] bg-black/20 p-3.5"
+                    >
+                      <div className="mb-3 flex items-center justify-between">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-[#aaa69b]">
+                          Penampilan {index + 1}
+                        </span>
+                        {performances.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPerformances((current) =>
+                                current.filter((item) => item.key !== performance.key),
+                              )
+                            }
+                            aria-label={`Hapus penampilan ${index + 1}`}
+                            className="rounded-lg p-1.5 text-[#817a6a] transition hover:bg-rose-400/10 hover:text-rose-300"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                      <label className="block space-y-1.5">
+                        <span className="text-xs font-medium text-[#d8d1c1]">Artis</span>
+                        <select
+                          required
+                          value={performance.artistId}
+                          onChange={(event) =>
+                            updatePerformance(index, { artistId: event.target.value })
+                          }
+                          className={field}
+                        >
+                          <option value="">Pilih artis</option>
+                          {artists
+                            .filter((artist) =>
+                              !alreadySelected.has(String(artist.id)) ||
+                              String(artist.id) === performance.artistId,
+                            )
+                            .map((artist) => (
+                              <option key={artist.id} value={artist.id}>
+                                {artist.name}
+                              </option>
+                            ))}
+                        </select>
+                      </label>
+                      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                        <label className="block space-y-1.5">
+                          <span className="text-xs font-medium text-[#d8d1c1]">
+                            Jam mulai <span className="font-normal text-[#817a6a]">(opsional)</span>
+                          </span>
+                          <input
+                            type="time"
+                            value={performance.startTime}
+                            onChange={(event) =>
+                              updatePerformance(index, { startTime: event.target.value })
+                            }
+                            className={`${field} [color-scheme:dark]`}
+                          />
+                        </label>
+                        <label className="block space-y-1.5">
+                          <span className="text-xs font-medium text-[#d8d1c1]">
+                            Jam selesai <span className="font-normal text-[#817a6a]">(opsional)</span>
+                          </span>
+                          <input
+                            type="time"
+                            min={performance.startTime || undefined}
+                            value={performance.endTime}
+                            onChange={(event) =>
+                              updatePerformance(index, { endTime: event.target.value })
+                            }
+                            className={`${field} [color-scheme:dark]`}
+                          />
+                        </label>
+                      </div>
+                    </div>
+                  );
+                })}
+                <p className="text-[10px] leading-5 text-[#817a6a]">
+                  Tambahkan satu penampilan untuk setiap artis. Jam mengikuti waktu lokal event.
+                </p>
+              </div>
+
+              <div className="space-y-3 rounded-xl border border-white/[0.08] bg-black/20 p-3.5">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-medium text-[#d8d1c1]">Setlist lagu</p>
+                    <p className="mt-1 text-[10px] text-[#817a6a]">Opsional. Lagu yang diisi akan tampil di detail event.</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={addSetlistSong}
+                    className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-[#c9a85e]/20 px-2.5 text-[11px] font-semibold text-[#dfc786] transition hover:bg-[#c9a85e]/10"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Tambah lagu
+                  </button>
+                </div>
+                {setlist.length ? (
+                  <div className="space-y-2">
+                    {setlist.map((song, index) => (
+                      <div key={song.key} className="grid gap-2 rounded-lg border border-white/[0.06] p-2.5 sm:grid-cols-[1.2fr_1fr_1fr_auto]">
+                        <input
+                          value={song.title}
+                          onChange={(event) => setSetlist((current) => current.map((item) => item.key === song.key ? { ...item, title: event.target.value } : item))}
+                          placeholder={`Judul lagu ${index + 1}`}
+                          aria-label={`Judul lagu ${index + 1}`}
+                          className={field}
+                        />
+                        <input
+                          value={song.artistName}
+                          onChange={(event) => setSetlist((current) => current.map((item) => item.key === song.key ? { ...item, artistName: event.target.value } : item))}
+                          placeholder="Nama artis (opsional)"
+                          aria-label={`Artis lagu ${index + 1}`}
+                          className={field}
+                        />
+                        <input
+                          value={song.note}
+                          onChange={(event) => setSetlist((current) => current.map((item) => item.key === song.key ? { ...item, note: event.target.value } : item))}
+                          placeholder="Catatan (opsional)"
+                          aria-label={`Catatan lagu ${index + 1}`}
+                          className={field}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setSetlist((current) => current.filter((item) => item.key !== song.key))}
+                          aria-label={`Hapus lagu ${index + 1}`}
+                          className="flex h-11 w-11 items-center justify-center rounded-xl text-[#817a6a] transition hover:bg-rose-400/10 hover:text-rose-300"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
 
               <label className="block space-y-1.5">
                 <span className="text-xs font-medium text-[#d8d1c1]">Nama event</span>
@@ -593,8 +926,11 @@ export default function AdminEventsPage() {
                     type="file"
                     accept="image/jpeg,image/png,image/webp"
                     onChange={(event) => setPoster(event.target.files?.[0] ?? null)}
-                    className={`${inputFile} min-h-11 rounded-xl border border-white/10 bg-[#11110f] px-3 py-2`}
+                    className={`${inputFile} min-h-11 w-full rounded-xl border border-white/10 bg-[#11110f] px-3 py-2`}
                   />
+                  <span className="block text-[10px] leading-5 text-[#817a6a]">
+                    JPG, PNG, atau WEBP, maksimal 5 MB.
+                  </span>
                 </label>
                 {eventEdit && (
                   <label className="block space-y-1.5">
@@ -628,7 +964,7 @@ export default function AdminEventsPage() {
                   className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-[#c9a85e] px-5 text-xs font-bold text-[#17140d] transition hover:bg-[#dfc786] disabled:opacity-50"
                 >
                   {saving && <LoaderCircle className="h-4 w-4 animate-spin" />}
-                  {eventEdit ? "Simpan perubahan" : "Buat event"}
+                  {eventEdit ? "Simpan perubahan" : isStaff ? "Kirim permintaan" : "Buat event"}
                 </button>
               </div>
             </form>

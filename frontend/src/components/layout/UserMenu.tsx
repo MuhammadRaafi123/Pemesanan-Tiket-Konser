@@ -27,8 +27,10 @@ export function UserMenu() {
   const usePurpleTheme =
     pathname === "/" ||
     pathname.startsWith("/home") ||
+    pathname.startsWith("/profile") ||
     pathname.startsWith("/tickets") ||
-    pathname.startsWith("/orders");
+    pathname.startsWith("/orders") ||
+    pathname.startsWith("/payments");
   const { user, logout } = useAuthStore();
   const [isOpen, setIsOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);

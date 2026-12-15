@@ -22,3 +22,7 @@ export function resolveMediaUrl(path?: string | null): string {
 
   return `${getApiOrigin()}${path.startsWith("/") ? path : `/${path}`}`;
 }
+
+export function isExternalImageUrl(path?: string | null): boolean {
+  return /^https?:\/\//i.test(path ?? "");
+}

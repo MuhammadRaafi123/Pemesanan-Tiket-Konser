@@ -3,6 +3,7 @@ import { generateOrderCode } from "../utils/generateOrderCode.js";
 import { DUMMY_ARTISTS } from "../data/dummyConcertData.js";
 import { DUMMY_EVENTS } from "../data/dummyConcertEvents.js";
 import { findLocation } from "./dummyConcert.service.js";
+import { getEventSaleStart } from "../utils/eventSchedule.js";
 
 const DEMO_EVENT_ID_OFFSET = 900000;
 const DEMO_ARTIST_ID_OFFSET = 2000000;
@@ -10,19 +11,11 @@ const DEMO_TICKET_CATEGORY_ID_OFFSET = 1000000;
 
 const ensureDemoCatalog = async (ticketCategoryIds) => {
   const requestedIds = new Set(ticketCategoryIds.map(Number));
-  // Jangan lakukan upsert katalog dummy untuk setiap checkout. Hanya siapkan
-  // kategori demo yang benar-benar belum ada di database.
-  const { data: existingCategories, error: lookupError } = await supabase
-    .from("ticket_categories")
-    .select("id")
-    .in("id", [...requestedIds]);
-  if (lookupError) throw lookupError;
-
-  const existingIds = new Set((existingCategories || []).map((category) => Number(category.id)));
+  // Refresh demo event dates/status from the catalog so stale seed rows don't
+  // close sales early when their source schedule has changed.
   const demoEvents = DUMMY_EVENTS.filter((event) =>
     event.ticket_categories.some((category) =>
-      requestedIds.has(category.id + DEMO_TICKET_CATEGORY_ID_OFFSET) &&
-      !existingIds.has(category.id + DEMO_TICKET_CATEGORY_ID_OFFSET)
+      requestedIds.has(category.id + DEMO_TICKET_CATEGORY_ID_OFFSET)
     )
   );
 
@@ -39,7 +32,7 @@ const ensureDemoCatalog = async (ticketCategoryIds) => {
         photo: artist.photo,
         description: artist.description,
       })),
-      { onConflict: "id", ignoreDuplicates: true }
+      { onConflict: "id" }
     );
   if (artistError) throw artistError;
 
@@ -56,9 +49,9 @@ const ensureDemoCatalog = async (ticketCategoryIds) => {
           title: event.title,
           description: event.description,
           location: location ? `${location.city}, ${location.province}` : event.location_slug,
-          event_date: event.event_date,
+          event_date: new Date(getEventSaleStart(event)).toISOString(),
           poster: event.poster,
-          status: new Date(event.event_date).getTime() > now && event.status === "open" ? "open" : "closed",
+          status: getEventSaleStart(event) > now && event.status === "open" ? "open" : "closed",
         };
       }),
       { onConflict: "id", ignoreDuplicates: true }
@@ -145,7 +138,8 @@ export const createOrderService = async (
         id,
         title,
         status,
-        event_date
+        event_date,
+        performances:event_performances(start_time)
       )
     `)
     .in(
@@ -188,7 +182,7 @@ export const createOrderService = async (
     if (
       !ticket.events ||
       ticket.events.status !== "open" ||
-      new Date(ticket.events.event_date).getTime() <= Date.now()
+      getEventSaleStart(ticket.events) <= Date.now()
     ) {
       const error = new Error(
         `Penjualan event "${ticket.events?.title || "ini"}" sudah ditutup`

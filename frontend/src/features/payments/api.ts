@@ -15,6 +15,17 @@ export async function submitPayment(formData: FormData): Promise<Payment> {
   throw new Error("Respons pembayaran dari server tidak valid");
 }
 
+export async function createMidtransCheckout(orderId: number | string): Promise<{ token: string; redirect_url: string }> {
+  const response = await api.post<{ data?: { token?: string; redirect_url?: string } }>(`/payments/midtrans/${orderId}`);
+  const data = response.data?.data;
+  if (data?.token && data.redirect_url) return { token: data.token, redirect_url: data.redirect_url };
+  throw new Error("Respons checkout Midtrans tidak valid");
+}
+
+export async function syncMidtransPayment(orderId: number | string): Promise<void> {
+  await api.post(`/payments/midtrans/${orderId}/sync`);
+}
+
 export interface PaymentMethodOption {
   id: string;
   category: "bank_transfer" | "virtual_account" | "ewallet" | "qris";

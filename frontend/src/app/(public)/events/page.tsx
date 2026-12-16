@@ -17,11 +17,8 @@ import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { MobileNav } from "@/components/layout/MobileNav";
 import { Loading } from "@/components/shared/Loading";
-<<<<<<< HEAD
-=======
 import { fetchArtists } from "@/features/artists/api";
 import type { Artist } from "@/features/artists/types";
->>>>>>> b0cd2d11369586293231f9125b9cb182c2c74f09
 import { EventGrid } from "@/features/events/components/EventGrid";
 import { fetchEvents } from "@/features/events/api";
 import { getEventGenreLabel, matchesEventGenre } from "@/features/events/genres";

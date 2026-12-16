@@ -10,6 +10,7 @@ import { getApiErrorMessage } from "@/lib/apiError";
 import { resolveMediaUrl } from "@/lib/media";
 import { adminQueryDefaults, adminQueryKeys, fetchAdminArtistsList } from "@/features/admin/queries";
 import { useAuthStore } from "@/stores/authStore";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 
 export default function AdminArtistsPage() {
   const { success, error } = useToast();
@@ -21,11 +22,12 @@ export default function AdminArtistsPage() {
     queryFn: fetchAdminArtistsList,
   });
   const artists = useMemo(() => artistsQuery.data ?? [], [artistsQuery.data]);
-  const loading = false;
+  const loading = artistsQuery.isPending;
   const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [artistEdit, setArtistEdit] = useState<Artist | null>(null);
+  const [artistToDelete, setArtistToDelete] = useState<Artist | null>(null);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [photo, setPhoto] = useState<File | null>(null);
@@ -96,12 +98,13 @@ export default function AdminArtistsPage() {
     }
   };
 
-  const deleteArtist = async (artist: Artist) => {
-    if (!window.confirm(`Hapus artis "${artist.name}"?`)) return;
+  const confirmDeleteArtist = async () => {
+    if (!artistToDelete) return;
     setSaving(true);
     try {
-      await api.delete(`/artists/${artist.id}`);
+      await api.delete(`/artists/${artistToDelete.id}`);
       success("Artis berhasil dihapus.");
+      setArtistToDelete(null);
       await queryClient.invalidateQueries({ queryKey: adminQueryKeys.root });
     } catch (err) {
       error(getApiErrorMessage(err, "Artis gagal dihapus."));
@@ -176,7 +179,7 @@ export default function AdminArtistsPage() {
                   <button type="button" onClick={() => openEdit(artist)} className="inline-flex h-9 items-center gap-2 rounded-lg px-3 text-xs font-bold text-[#6262d8] hover:bg-[#f2f1ff]">
                     <Pencil className="h-3.5 w-3.5" />Edit
                   </button>
-                  <button type="button" onClick={() => void deleteArtist(artist)} disabled={saving} className="inline-flex h-9 items-center gap-2 rounded-lg px-3 text-xs font-bold text-rose-500 hover:bg-rose-50 disabled:opacity-50">
+                  <button type="button" onClick={() => setArtistToDelete(artist)} disabled={saving} className="inline-flex h-9 items-center gap-2 rounded-lg px-3 text-xs font-bold text-rose-500 hover:bg-rose-50 disabled:opacity-50">
                     <Trash2 className="h-3.5 w-3.5" />Hapus
                   </button>
                 </div>}
@@ -230,6 +233,21 @@ export default function AdminArtistsPage() {
           </div>
         </div>
       )}
+      <ConfirmDialog
+        open={Boolean(artistToDelete)}
+        onOpenChange={(open) => {
+          if (!open && !saving) setArtistToDelete(null);
+        }}
+        title="Hapus artis?"
+        description={
+          artistToDelete
+            ? `Artis "${artistToDelete.name}" akan dihapus dari katalog.`
+            : ""
+        }
+        confirmLabel="Hapus artis"
+        onConfirm={() => void confirmDeleteArtist()}
+        isLoading={saving}
+      />
     </div>
   );
 }

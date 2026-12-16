@@ -25,6 +25,15 @@ export function proxy(request: NextRequest) {
     }
   }
 
+  const STAFF_ALLOWED_PATHS = [
+    "/admin/artists",
+    "/admin/catalog",
+    "/admin/events",
+    "/admin/orders",
+    "/admin/scan",
+    "/admin/profile",
+  ];
+
   if (pathname === "/admin" || pathname.startsWith("/admin/")) {
     if (!isLoggedIn) {
       return NextResponse.redirect(new URL("/login", request.url));
@@ -32,11 +41,18 @@ export function proxy(request: NextRequest) {
     if (!["staff", "admin", "super_admin"].includes(role || "")) {
       return NextResponse.redirect(new URL("/home", request.url));
     }
+    if (
+      role === "staff" &&
+      pathname !== "/admin" &&
+      !STAFF_ALLOWED_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`))
+    ) {
+      return NextResponse.redirect(new URL("/admin", request.url));
+    }
   }
 
   return NextResponse.next();
 }
 
 export const config = {
-  matcher: ["/", "/landing", "/home/:path*", "/admin/:path*"],
+  matcher: ["/", "/landing", "/home", "/home/:path*", "/admin", "/admin/:path*"],
 };

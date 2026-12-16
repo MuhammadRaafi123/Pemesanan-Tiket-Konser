@@ -42,7 +42,7 @@ export default function AdminPage() {
     queryFn: fetchAdminDashboardData,
   });
   const dashboard: AdminDashboardData | null = dashboardQuery.data ?? null;
-  const loading = false;
+  const loading = dashboardQuery.isPending;
   const [chartMode, setChartMode] = useState<"new" | "accumulated">("new");
   const loadError = dashboardQuery.error
     ? getApiErrorMessage(
@@ -262,10 +262,9 @@ export default function AdminPage() {
           <div className="mt-5 overflow-hidden rounded-2xl border border-[#edf0f7] bg-gradient-to-b from-[#fafbff] to-white px-2 pt-3 sm:px-4">
             <svg
               viewBox="0 0 760 246"
-              className="h-[210px] w-full overflow-visible sm:h-[250px]"
+              className="h-auto max-h-[250px] w-full overflow-visible"
               role="img"
               aria-label={`Grafik ${chartMode === "new" ? "bulanan" : "akumulasi"} pesanan dan tiket selama enam bulan terakhir`}
-              preserveAspectRatio="none"
             >
               <defs>
                 <linearGradient id="orders-area" x1="0" x2="0" y1="0" y2="1">

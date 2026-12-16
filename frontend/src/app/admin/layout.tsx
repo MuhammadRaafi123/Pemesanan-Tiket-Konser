@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
@@ -19,7 +19,6 @@ import {
   X,
 } from "lucide-react";
 import { useAuthStore } from "@/stores/authStore";
-import { Loading } from "@/components/shared/Loading";
 
 const NAV_GROUPS = [
   {
@@ -52,49 +51,22 @@ const NAV_GROUPS = [
   },
 ];
 
-<<<<<<< HEAD
-function AdminNavItems({
-  pathname,
-  collapsed,
-  onNavigate,
-}: {
-  pathname: string;
-  collapsed: boolean;
-  onNavigate: () => void;
-}) {
-  const isActive = (href: string, exact?: boolean) =>
-    exact ? pathname === href : pathname.startsWith(href);
+const ADMIN_ROLES = ["staff", "admin", "super_admin"] as const;
+const STAFF_ALLOWED_PATHS = [
+  "/admin/artists",
+  "/admin/catalog",
+  "/admin/events",
+  "/admin/orders",
+  "/admin/scan",
+  "/admin/profile",
+];
 
+function canAccessAdminPath(role: string, pathname: string): boolean {
+  if (!ADMIN_ROLES.includes(role as (typeof ADMIN_ROLES)[number])) return false;
+  if (role !== "staff") return true;
   return (
-    <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
-      {NAV.map(({ href, label, icon: Icon, exact }) => {
-        const active = isActive(href, exact);
-        return (
-          <Link
-            key={href}
-            href={href}
-            onClick={onNavigate}
-            className={`group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200 ${
-              active
-                ? "bg-[#c9a85e]/15 text-[#c9a85e] shadow-[inset_0_0_0_1px_rgba(201,168,94,0.25)]"
-                : "text-[#aaa69b] hover:bg-white/[0.05] hover:text-[#f5f0e5]"
-            }`}
-          >
-            <Icon
-              className={`h-4 w-4 shrink-0 transition-colors ${
-                active ? "text-[#c9a85e]" : "text-[#5a5448] group-hover:text-[#aaa69b]"
-              }`}
-            />
-            {!collapsed && <span className="truncate">{label}</span>}
-            {collapsed && (
-              <span className="pointer-events-none absolute left-full ml-3 hidden whitespace-nowrap rounded-lg border border-[rgba(201,168,94,0.2)] bg-[#1a1814] px-2.5 py-1.5 text-xs font-medium text-[#f5f0e5] shadow-xl group-hover:block">
-                {label}
-              </span>
-            )}
-          </Link>
-        );
-      })}
-    </nav>
+    pathname === "/admin" ||
+    STAFF_ALLOWED_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`))
   );
 }
 
@@ -104,46 +76,46 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const { user, hydrated, logout } = useAuthStore();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const mobileMenuButtonRef = useRef<HTMLButtonElement>(null);
+
+  const hasAdminRole = Boolean(user && ADMIN_ROLES.includes(user.role as (typeof ADMIN_ROLES)[number]));
+  const canOpenCurrentPath = Boolean(user && canAccessAdminPath(user.role, pathname));
 
   useEffect(() => {
-    if (hydrated && (!user || user.role !== "admin")) {
+    if (!hydrated) return;
+    if (!hasAdminRole) {
       router.replace("/home");
+      return;
     }
-  }, [hydrated, user, router]);
-
-  if (!hydrated || !user) {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-[#0b0b09]">
-        <Loading message="Memeriksa akses admin..." />
-      </main>
-    );
-  }
-=======
-export default function AdminLayout({ children }: { children: React.ReactNode }) {
-  const router = useRouter();
-  const pathname = usePathname();
-  const { user, hydrated, logout } = useAuthStore();
-  const [collapsed, setCollapsed] = useState(false);
-  const [mobileOpen, setMobileOpen] = useState(false);
-
-  useEffect(() => {
-    if (hydrated && (!user || !["staff", "admin", "super_admin"].includes(user.role))) {
-      router.replace("/home");
-    }
-  }, [hydrated, user, router]);
-
-  useEffect(() => {
-    const staffPaths = ["/admin/artists", "/admin/events", "/admin/orders", "/admin/scan", "/admin/profile"];
-    const canStaffOpenPath = pathname === "/admin" || staffPaths.some((path) => pathname === path || pathname.startsWith(`${path}/`));
-    if (hydrated && user?.role === "staff" && !canStaffOpenPath) {
+    if (!canOpenCurrentPath) {
       router.replace("/admin");
     }
-  }, [hydrated, pathname, user, router]);
+  }, [hydrated, hasAdminRole, canOpenCurrentPath, router]);
 
-  if (!hydrated || !user) {
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMobileOpen(false);
+        mobileMenuButtonRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [mobileOpen]);
+
+  const closeMobileMenu = () => {
+    setMobileOpen(false);
+    mobileMenuButtonRef.current?.focus();
+  };
+
+  if (!hydrated || !user || !hasAdminRole || !canOpenCurrentPath) {
     return (
-      <main className="admin-theme flex min-h-screen items-center justify-center bg-[#f4f7ff]">
-        <Loading message="Memeriksa akses admin..." />
+      <main className="admin-theme flex min-h-screen items-center justify-center bg-[#f4f7ff] px-4">
+        <div role="status" className="flex flex-col items-center gap-3 text-center">
+          <div className="h-9 w-9 animate-spin rounded-full border-2 border-[#4f46e5] border-t-transparent" aria-hidden="true" />
+          <p className="text-xs font-semibold text-[#535b7a]">Memeriksa akses admin...</p>
+        </div>
       </main>
     );
   }
@@ -155,125 +127,118 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     ...group,
     items: group.items.filter((item) => item.roles.includes(user.role)),
   })).filter((group) => group.items.length > 0);
->>>>>>> b0cd2d11369586293231f9125b9cb182c2c74f09
 
   return (
     <div className="admin-theme flex min-h-screen bg-[#f4f7ff] text-[#1d2550]">
-      {/* ── Mobile overlay ── */}
+      {/* Mobile overlay */}
       {mobileOpen && (
         <div
-          className="fixed inset-0 z-30 bg-black/60 backdrop-blur-sm lg:hidden"
-          onClick={() => setMobileOpen(false)}
+          aria-hidden="true"
+          className="fixed inset-0 z-30 bg-[#0a1b33]/45 lg:hidden"
+          onClick={closeMobileMenu}
         />
       )}
 
-      {/* ── Sidebar ── */}
+      {/* Sidebar: lg:shrink-0 prevents flex compression by main content */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex flex-col border-r border-[#e7e9f4] bg-white shadow-[12px_0_40px_rgba(55,65,125,0.07)] transition-all duration-300 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
-          collapsed ? "lg:w-[68px]" : "lg:w-60"
+        id="admin-sidebar"
+        className={`fixed inset-y-0 left-0 z-40 flex flex-col border-r border-[#e3e7f3] bg-white shadow-[8px_0_24px_rgba(37,42,84,0.05)] transition-[width,transform] duration-200 lg:sticky lg:top-0 lg:h-screen lg:shrink-0 lg:translate-x-0 ${
+          collapsed ? "lg:w-20" : "lg:w-64"
         } ${mobileOpen ? "w-72 translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
       >
-        {/* Logo */}
+        {/* Header: stack brand + toggle vertically when collapsed so neither gets squished */}
         <div
-          className={`flex h-[88px] shrink-0 items-center border-b border-[#eef0f7] px-4 ${
-            collapsed ? "justify-center" : "justify-between"
+          className={`flex shrink-0 border-b border-[#eef0f7] ${
+            collapsed
+              ? "flex-col items-center justify-center gap-2 px-2 py-3.5"
+              : "h-[88px] flex-row items-center justify-between gap-2 px-4"
           }`}
         >
-          {!collapsed && (
-            <Link href="/admin" className="flex min-w-0 items-center gap-2.5 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7774ea]">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f2f1ff] ring-1 ring-inset ring-[#e6e5ff]">
-                <Image src="/tixora1.png" alt="" width={72} height={36} className="h-6 w-auto" />
-              </span>
+          <Link
+            href="/admin"
+            aria-label="Tixora admin"
+            onClick={() => setMobileOpen(false)}
+            className={`flex items-center rounded-xl transition hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4f46e5] focus-visible:ring-offset-2 ${
+              collapsed ? "justify-center" : "min-w-0 gap-2.5"
+            }`}
+          >
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f2f1ff] ring-1 ring-inset ring-[#e2e0fc]">
+              <Image src="/tixora1.png" alt="" width={72} height={36} className="h-6 w-auto object-contain" />
+            </span>
+            {!collapsed && (
               <span className="min-w-0">
                 <span className="block truncate text-[15px] font-extrabold tracking-tight text-[#252a54]">Tixora</span>
-                <span className="mt-0.5 block text-[9px] font-bold uppercase tracking-[0.18em] text-[#9299b2]">{roleLabel} workspace</span>
+                <span className="mt-0.5 block truncate text-[10px] font-bold uppercase tracking-[0.16em] text-[#535b7a]">{roleLabel} workspace</span>
               </span>
-            </Link>
-          )}
-          {collapsed && (
-            <Link href="/admin" aria-label="Tixora admin" className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#4f46e5] to-[#8b5cf6] text-white shadow-[0_6px_14px_rgba(99,102,241,0.22)]">
-              <LayoutDashboard className="h-[18px] w-[18px]" />
-            </Link>
-          )}
+            )}
+          </Link>
+
           <button
+            type="button"
             onClick={() => setCollapsed((v) => !v)}
-            className="hidden h-8 w-8 items-center justify-center rounded-lg border border-[#e9ebf5] bg-white text-[#9299b2] transition hover:border-[#d8d8fa] hover:bg-[#f7f7ff] hover:text-[#6262d8] lg:flex"
+            className="hidden h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[#e3e7f3] bg-white text-[#4b5373] transition hover:border-[#cfd3f2] hover:bg-[#f5f6ff] hover:text-[#4338ca] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4f46e5] focus-visible:ring-offset-2 lg:flex"
             aria-label={collapsed ? "Perluas sidebar" : "Ciutkan sidebar"}
             aria-expanded={!collapsed}
+            aria-controls="admin-sidebar"
+            title={collapsed ? "Perluas sidebar" : "Ciutkan sidebar"}
           >
             <ChevronLeft
-              className={`h-4 w-4 transition-transform duration-300 ${collapsed ? "rotate-180" : ""}`}
+              aria-hidden="true"
+              className={`h-4 w-4 transition-transform duration-200 ${collapsed ? "rotate-180" : ""}`}
             />
           </button>
+
           <button
-            onClick={() => setMobileOpen(false)}
-            className="rounded-lg p-2 text-[#9299b2] transition hover:bg-[#f5f6fb] hover:text-[#6262d8] lg:hidden"
+            type="button"
+            onClick={closeMobileMenu}
+            className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl text-[#4b5373] transition hover:bg-[#f5f6fb] hover:text-[#4338ca] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4f46e5] focus-visible:ring-offset-2 lg:hidden"
             aria-label="Tutup menu"
           >
-            <X className="h-4 w-4" />
+            <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
 
-        {/* Nav */}
-<<<<<<< HEAD
-        <AdminNavItems
-          pathname={pathname}
-          collapsed={collapsed}
-          onNavigate={() => setMobileOpen(false)}
-        />
-
-        {/* User + Logout */}
-        <div className="shrink-0 border-t border-[rgba(201,168,94,0.1)] p-3">
-          {!collapsed && (
-            <div className="mb-2 flex items-center gap-2.5 rounded-xl bg-white/[0.04] px-3 py-2.5">
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#c9a85e]/20 text-xs font-bold text-[#c9a85e]">
-                {user.name?.charAt(0).toUpperCase()}
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-xs font-semibold text-[#f5f0e5]">{user.name}</p>
-                <p className="truncate text-[10px] text-[#5a5448]">{user.email}</p>
-=======
-        <nav aria-label={`Navigasi ${roleLabel}`} className="flex-1 space-y-6 overflow-y-auto px-3 py-6">
+        {/* Navigation */}
+        <nav aria-label={`Navigasi ${roleLabel}`} className="flex-1 space-y-5 overflow-y-auto px-3 py-5">
           {visibleNavGroups.map(({ label: groupLabel, items }) => (
             <div key={groupLabel}>
               {!collapsed && (
-                <p className="mb-2 px-3 text-[9px] font-extrabold uppercase tracking-[0.2em] text-[#a1a8c4]">
+                <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-[#535b7a]">
                   {groupLabel}
                 </p>
               )}
               <div className="space-y-1">
                 {items.map(({ href, label, icon: Icon, exact }) => {
                   const active = isActive(href, exact);
+                  const displayLabel =
+                    href === "/admin/users" && user.role === "super_admin" ? "Pengguna & Role" : label;
                   return (
                     <Link
                       key={href}
                       href={href}
                       onClick={() => setMobileOpen(false)}
-                      title={collapsed ? label : undefined}
+                      title={collapsed ? displayLabel : undefined}
+                      aria-label={collapsed ? displayLabel : undefined}
                       aria-current={active ? "page" : undefined}
-                      className={`group relative flex items-center gap-3 rounded-xl px-2.5 py-2.5 text-[13px] font-semibold transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7774ea] ${
+                      className={`group flex min-h-[44px] items-center rounded-xl text-[13px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4f46e5] focus-visible:ring-offset-2 ${
                         active
-                          ? "bg-[#f1f1ff] text-[#514bd1] shadow-[inset_3px_0_0_#6965e8]"
-                          : "text-[#777f9b] hover:bg-[#f7f8fc] hover:text-[#4f46e5]"
-                      } ${collapsed ? "justify-center px-0" : ""}`}
+                          ? "bg-[#eef0ff] font-bold text-[#4338ca] shadow-[inset_3px_0_0_#4f46e5]"
+                          : "font-medium text-[#4b5373] hover:bg-[#f5f6fb] hover:text-[#252a54]"
+                      } ${collapsed ? "justify-center px-0" : "gap-3 px-2.5 py-2"}`}
                     >
-                      <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors ${
-                        active
-                          ? "bg-white text-[#6262d8] shadow-[0_2px_8px_rgba(73,78,160,0.1)]"
-                          : "text-[#9aa1b8] group-hover:bg-white group-hover:text-[#6262d8]"
-                      }`}>
-                        <Icon className="h-[17px] w-[17px]" />
+                      <span
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors ${
+                          active
+                            ? "bg-white text-[#4338ca] shadow-[0_1px_4px_rgba(67,56,202,0.12)]"
+                            : "text-[#535b7a] group-hover:bg-white group-hover:text-[#4338ca]"
+                        }`}
+                      >
+                        <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
                       </span>
-                      {!collapsed && <span className="truncate">{href === "/admin/users" && user.role === "super_admin" ? "Pengguna & Role" : label}</span>}
-                      {collapsed && (
-                        <span className="pointer-events-none absolute left-full z-50 ml-3 hidden whitespace-nowrap rounded-lg bg-[#252a54] px-2.5 py-1.5 text-xs font-medium text-white shadow-xl group-hover:block">
-                        {href === "/admin/users" && user.role === "super_admin" ? "Pengguna & Role" : label}
-                        </span>
-                      )}
+                      {!collapsed && <span className="truncate">{displayLabel}</span>}
                     </Link>
                   );
                 })}
->>>>>>> b0cd2d11369586293231f9125b9cb182c2c74f09
               </div>
             </div>
           ))}
@@ -286,49 +251,56 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             onClick={() => setMobileOpen(false)}
             aria-current={pathname === "/admin/profile" ? "page" : undefined}
             aria-label={`Buka profil admin ${user.name}`}
-            title={collapsed ? user.name : undefined}
-            className={`mb-2 flex items-center gap-2.5 rounded-xl border px-2.5 py-2.5 transition-colors ${
+            title={collapsed ? `${user.name} (Profil)` : undefined}
+            className={`mb-2 flex min-h-[44px] items-center rounded-xl border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4f46e5] focus-visible:ring-offset-2 ${
               pathname === "/admin/profile"
-                ? "border-[#dfe1fb] bg-[#f1f1ff]"
-                : "border-[#eef0f7] bg-[#fafbff] hover:border-[#dfe1fb] hover:bg-[#f6f6ff]"
-            } ${collapsed ? "justify-center" : ""}`}
+                ? "border-[#c7caf7] bg-[#eef0ff] shadow-[inset_3px_0_0_#4f46e5]"
+                : "border-[#e3e7f3] bg-[#fafbff] hover:border-[#cfd3f2] hover:bg-[#f5f6ff]"
+            } ${collapsed ? "justify-center px-0 py-1.5" : "gap-2.5 px-2.5 py-2"}`}
           >
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#4f46e5] to-[#8b5cf6] text-xs font-bold text-white shadow-[0_3px_10px_rgba(99,102,241,0.2)]">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#4f46e5] text-xs font-bold text-white">
               {user.name?.charAt(0).toUpperCase()}
             </div>
             {!collapsed && (
               <div className="min-w-0 flex-1">
                 <p className="truncate text-xs font-bold text-[#252a54]">{user.name}</p>
-                <p className="mt-0.5 truncate text-[10px] text-[#9299b2]">{user.email}</p>
+                <p className="mt-0.5 truncate text-[11px] text-[#535b7a]">{user.email}</p>
               </div>
             )}
           </Link>
           <button
+            type="button"
             onClick={() => { logout(); router.replace("/"); }}
             title={collapsed ? "Keluar" : undefined}
-            className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold text-[#9299b2] transition-all hover:bg-rose-50 hover:text-rose-600 ${
-              collapsed ? "justify-center" : ""
+            aria-label={collapsed ? "Keluar dari dashboard admin" : undefined}
+            className={`flex min-h-[44px] w-full cursor-pointer items-center rounded-xl text-xs font-semibold text-[#4b5373] transition-colors hover:bg-rose-50 hover:text-rose-700 active:bg-rose-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2 ${
+              collapsed ? "justify-center px-0" : "gap-2.5 px-3"
             }`}
           >
-            <LogOut className="h-4 w-4 shrink-0" />
+            <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
             {!collapsed && "Keluar"}
           </button>
         </div>
       </aside>
 
-      {/* ── Main area ── */}
+      {/* Main area */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Mobile topbar */}
-        <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center gap-3 border-b border-[#e8ebf4] bg-white/95 px-4 backdrop-blur-lg lg:hidden">
+        <header className="sticky top-0 z-20 flex h-16 shrink-0 !items-center gap-3 border-b border-[#e3e7f3] bg-white px-4 lg:hidden">
           <button
+            ref={mobileMenuButtonRef}
+            type="button"
             onClick={() => setMobileOpen(true)}
-            className="rounded-xl border border-[#e7e9f4] p-2.5 text-[#6262d8] transition hover:bg-[#f5f6ff]"
-            aria-label="Buka menu"
+            className="inline-flex min-h-[44px] shrink-0 cursor-pointer items-center gap-2 rounded-xl border border-[#e3e7f3] px-3 text-xs font-bold text-[#4338ca] transition hover:bg-[#f5f6ff] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4f46e5] focus-visible:ring-offset-2"
+            aria-label="Buka menu navigasi"
+            aria-expanded={mobileOpen}
+            aria-controls="admin-sidebar"
           >
-            <Menu className="h-5 w-5" />
+            <Menu className="h-4 w-4" aria-hidden="true" />
+            <span>Menu</span>
           </button>
           <Image src="/tixora1.png" alt="Tixora" width={80} height={40} className="h-6 w-auto" />
-          <span className="ml-auto rounded-full bg-[#f2f1ff] px-2.5 py-1 text-[9px] font-bold uppercase tracking-[0.16em] text-[#6262d8]">{roleLabel}</span>
+          <span className="ml-auto rounded-full bg-[#eef0ff] px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.14em] text-[#4338ca]">{roleLabel}</span>
         </header>
 
         <main className="min-w-0 flex-1 overflow-auto">

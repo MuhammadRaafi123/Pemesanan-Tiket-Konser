@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import {
   Check,
   Clock3,
@@ -20,6 +20,8 @@ import { fetchAdminOrders, getAdminOrderPayment, type AdminOrder } from "@/featu
 import type { ApiResponse } from "@/types/api";
 import { adminQueryDefaults, adminQueryKeys } from "@/features/admin/queries";
 import { useAuthStore } from "@/stores/authStore";
+import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
 
 type OrderStatusFilter = "all" | AdminOrder["status"];
 
@@ -55,11 +57,14 @@ export default function AdminOrdersPage() {
     ...adminQueryDefaults,
     queryKey: adminQueryKeys.orders,
     queryFn: fetchAdminOrders,
-    refetchInterval: 3000,
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
   });
   const orders = useMemo(() => ordersQuery.data ?? [], [ordersQuery.data]);
-  const loading = false;
+  const loading = ordersQuery.isPending;
   const [updatingId, setUpdatingId] = useState<number | string | null>(null);
+  const [rejectTarget, setRejectTarget] = useState<{ order: AdminOrder; paymentId: number | string } | null>(null);
+  const [rejectionReason, setRejectionReason] = useState("");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<OrderStatusFilter>("all");
 
@@ -90,35 +95,41 @@ export default function AdminOrdersPage() {
     order: AdminOrder,
     paymentId: number | string,
     decision: "approved" | "rejected",
+    reasonInput?: string,
   ) => {
-    let rejectionReason: string | undefined;
-    if (decision === "rejected") {
-      const reason = window.prompt("Masukkan alasan penolakan pembayaran:");
-      if (reason === null) return;
-      rejectionReason = reason.trim();
-      if (rejectionReason.length < 3) {
-        error("Alasan penolakan minimal 3 karakter.");
-        return;
-      }
+    const trimmedReason = reasonInput?.trim();
+    if (decision === "rejected" && (!trimmedReason || trimmedReason.length < 3)) {
+      error("Alasan penolakan minimal 3 karakter.");
+      return;
     }
 
     setUpdatingId(order.id);
     try {
       await api.patch<ApiResponse>(`/payments/${paymentId}/verify`, {
         status: decision,
-        ...(rejectionReason ? { rejection_reason: rejectionReason } : {}),
+        ...(trimmedReason ? { rejection_reason: trimmedReason } : {}),
       });
       success(
         decision === "approved"
           ? "Pembayaran berhasil disetujui."
           : "Pembayaran berhasil ditolak.",
       );
+      if (decision === "rejected") {
+        setRejectTarget(null);
+        setRejectionReason("");
+      }
       await queryClient.invalidateQueries({ queryKey: adminQueryKeys.root });
     } catch (err) {
       error(getApiErrorMessage(err, "Status pembayaran gagal diperbarui."));
     } finally {
       setUpdatingId(null);
     }
+  };
+
+  const submitReject = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!rejectTarget) return;
+    void verify(rejectTarget.order, rejectTarget.paymentId, "rejected", rejectionReason);
   };
 
   const counts = {
@@ -158,7 +169,10 @@ export default function AdminOrdersPage() {
         </button>
         <button
           type="button"
-          onClick={() => void verify(order, payment.id, "rejected")}
+          onClick={() => {
+            setRejectionReason("");
+            setRejectTarget({ order, paymentId: payment.id });
+          }}
           disabled={updatingId !== null}
           className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-rose-500/10 px-2.5 text-[11px] font-semibold text-rose-300 transition hover:bg-rose-500/20 disabled:opacity-50"
         >
@@ -434,6 +448,60 @@ export default function AdminOrdersPage() {
           )}
         </section>
       </div>
+      <Dialog
+        open={Boolean(rejectTarget)}
+        onOpenChange={(open) => {
+          if (!open && updatingId === null) {
+            setRejectTarget(null);
+            setRejectionReason("");
+          }
+        }}
+        label="Tolak pembayaran"
+      >
+        <DialogHeader>
+          <DialogTitle>Tolak pembayaran</DialogTitle>
+          <DialogDescription>
+            {rejectTarget
+              ? `Tuliskan alasan penolakan untuk pesanan ${rejectTarget.order.order_code}.`
+              : ""}
+          </DialogDescription>
+        </DialogHeader>
+        <form onSubmit={submitReject} className="space-y-4">
+          <label className="block">
+            <span className="mb-2 block text-xs font-bold text-[#343960]">Alasan penolakan</span>
+            <textarea
+              required
+              minLength={3}
+              maxLength={500}
+              rows={3}
+              value={rejectionReason}
+              onChange={(event) => setRejectionReason(event.target.value)}
+              placeholder="Contoh: Nominal transfer tidak sesuai atau bukti tidak terbaca..."
+              className="w-full resize-y rounded-xl border border-[#dfe4f0] bg-[#f8faff] px-3 py-2.5 text-sm text-[#252a54] outline-none focus:border-[#6366f1]"
+            />
+          </label>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={updatingId !== null}
+              onClick={() => {
+                setRejectTarget(null);
+                setRejectionReason("");
+              }}
+            >
+              Batal
+            </Button>
+            <Button
+              type="submit"
+              variant="destructive"
+              isLoading={updatingId !== null}
+            >
+              Tolak pembayaran
+            </Button>
+          </DialogFooter>
+        </form>
+      </Dialog>
     </div>
   );
 }

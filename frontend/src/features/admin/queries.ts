@@ -85,6 +85,7 @@ export async function fetchAdminDashboardData(): Promise<AdminDashboardData> {
   });
 
   orders.forEach((order) => {
+    if (order.status === "cancelled" || order.status === "rejected") return;
     const date = new Date(order.created_at);
     if (Number.isNaN(date.getTime())) return;
     const month = months.find(
@@ -92,10 +93,12 @@ export async function fetchAdminDashboardData(): Promise<AdminDashboardData> {
     );
     if (!month) return;
     month.orders += 1;
-    month.tickets += (order.order_items ?? []).reduce(
-      (sum, item) => sum + Number(item.qty),
-      0,
-    );
+    if (order.status === "paid") {
+      month.tickets += (order.order_items ?? []).reduce(
+        (sum, item) => sum + Number(item.qty),
+        0,
+      );
+    }
   });
 
   const orderedOrders = [...orders].sort(
@@ -110,14 +113,11 @@ export async function fetchAdminDashboardData(): Promise<AdminDashboardData> {
       ),
     0,
   );
-  const ticketsSold = events.reduce(
-    (sum, event) =>
+  const paidOrders = orders.filter((order) => order.status === "paid");
+  const ticketsSold = paidOrders.reduce(
+    (sum, order) =>
       sum +
-      (event.ticket_categories ?? []).reduce(
-        (ticketSum, category) =>
-          ticketSum + Math.max(Number(category.quota) - Number(category.remaining ?? 0), 0),
-        0,
-      ),
+      (order.order_items ?? []).reduce((itemSum, item) => itemSum + Number(item.qty), 0),
     0,
   );
 
@@ -129,10 +129,7 @@ export async function fetchAdminDashboardData(): Promise<AdminDashboardData> {
     totalOrders: orders.length,
     ticketsSold,
     ticketsRemaining,
-    totalRevenue: orders.reduce(
-      (sum, order) => sum + (order.status === "paid" ? Number(order.total) : 0),
-      0,
-    ),
+    totalRevenue: paidOrders.reduce((sum, order) => sum + Number(order.total), 0),
     monthlyTrend: months.map(({ label, orders: monthOrders, tickets }) => ({
       label,
       orders: monthOrders,

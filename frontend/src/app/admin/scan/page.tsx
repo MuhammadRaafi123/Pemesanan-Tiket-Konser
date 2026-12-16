@@ -123,7 +123,7 @@ export default function TicketScanPage() {
     : "";
 
   return (
-    <main className="min-h-full p-3 text-[#172554] sm:p-5">
+    <div className="min-h-full p-3 text-[#172554] sm:p-5">
       <section ref={stageRef} className={`relative isolate mx-auto flex w-full flex-col overflow-hidden border border-[#dce2f4] bg-[#f8f9ff] shadow-[0_24px_80px_rgba(45,55,120,0.14)] ${isFullscreen ? "h-[100dvh] min-h-0 w-screen max-w-none rounded-none border-0" : "h-[calc(100dvh-7rem)] min-h-[520px] max-w-5xl rounded-[26px]"}`}>
         <video ref={videoRef} muted playsInline className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-500 ${cameraActive ? "opacity-100" : "opacity-0"}`} />
         <div className="absolute inset-0 bg-gradient-to-b from-[#252c68]/20 via-transparent to-[#252c68]/20" />
@@ -186,6 +186,6 @@ export default function TicketScanPage() {
           </section>
         </div>}
       </section>
-    </main>
+    </div>
   );
 }

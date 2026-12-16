@@ -237,31 +237,7 @@ export default function HomePage() {
   const [dateFilter, setDateFilter] = useState<DateFilter>("all");
   const [sortBy, setSortBy] = useState<SortOption>("popular");
   const [upcomingWindow, setUpcomingWindow] = useState<DateFilter>("week");
-<<<<<<< HEAD
-  const [reloadKey, setReloadKey] = useState(0);
-
-  useEffect(() => {
-    let active = true;
-    fetchEvents({ limit: 100, status: "open", sort: "popular" })
-      .then((items) => {
-        if (active) {
-          setEvents(items);
-          setError("");
-        }
-      })
-      .catch(() => {
-        if (active) setError("Konser belum dapat dimuat. Coba muat ulang.");
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [reloadKey]);
-=======
   const [showAllGenres, setShowAllGenres] = useState(false);
->>>>>>> b0cd2d11369586293231f9125b9cb182c2c74f09
 
   const cities = useMemo(() => [...new Set(events.map(getCity).filter(Boolean))].sort((a, b) => a.localeCompare(b, "id")), [events]);
   const genreSummaries = useMemo(
@@ -496,11 +472,7 @@ export default function HomePage() {
             <SectionTitle eyebrow="Kurasi Tixora" title="Konser unggulan" detail="Pilihan event yang sedang jadi sorotan." />
             <Link href={user ? "/home/events" : "/events"} className="mb-1 hidden items-center gap-1 text-xs font-bold text-[#71518f] hover:text-[#291941] sm:inline-flex">Semua konser <ArrowRight className="h-3.5 w-3.5" /></Link>
           </div>
-<<<<<<< HEAD
-          {loading ? <div className="mt-5 flex min-h-48 items-center justify-center rounded-2xl bg-white"><Loading message="Memuat konser pilihan..." /></div> : error ? <InlineError message={error} onRetry={() => { setLoading(true); setError(""); setReloadKey((key) => key + 1); }} /> : featuredEvents.length ? (
-=======
           {loading ? <div className="mt-5 flex min-h-48 items-center justify-center rounded-2xl bg-white"><Loading message="Memuat konser pilihan..." /></div> : error ? <InlineError message={error} onRetry={retryLoadingEvents} /> : featuredEvents.length ? (
->>>>>>> b0cd2d11369586293231f9125b9cb182c2c74f09
             <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{featuredEvents.map((event) => <DiscoveryCard key={event.id} event={event} isMember={Boolean(user)} />)}</div>
           ) : <EmptyEvents />}
         </section>

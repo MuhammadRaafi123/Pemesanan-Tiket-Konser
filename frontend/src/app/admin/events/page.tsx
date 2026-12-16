@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import {
   CalendarDays,
   LoaderCircle,
@@ -23,6 +24,7 @@ import { resolveMediaUrl } from "@/lib/media";
 import type { Event } from "@/features/events/types";
 import { adminQueryDefaults, adminQueryKeys, fetchAdminArtistsList, fetchAdminEventList } from "@/features/admin/queries";
 import { useAuthStore } from "@/stores/authStore";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 
 type EventStatusFilter = "all" | "open" | "closed";
 type PerformanceFormValue = {
@@ -59,7 +61,11 @@ function localDateTimeValue(value: string) {
 }
 
 function jakartaDateTimeIso(value: string) {
-  return new Date(`${value}:00+07:00`).toISOString();
+  const parsed = new Date(`${value}:00+07:00`);
+  if (Number.isNaN(parsed.getTime())) {
+    throw new Error("Tanggal & waktu event tidak valid.");
+  }
+  return parsed.toISOString();
 }
 
 export default function AdminEventsPage() {
@@ -78,12 +84,13 @@ export default function AdminEventsPage() {
   });
   const events = useMemo(() => eventsQuery.data ?? [], [eventsQuery.data]);
   const artists = useMemo(() => artistsQuery.data ?? [], [artistsQuery.data]);
-  const loading = false;
+  const loading = eventsQuery.isPending || artistsQuery.isPending;
   const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<EventStatusFilter>("all");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [eventEdit, setEventEdit] = useState<Event | null>(null);
+  const [eventToDelete, setEventToDelete] = useState<Event | null>(null);
 
   const performanceKey = useRef(1);
   const setlistKey = useRef(1);
@@ -276,19 +283,13 @@ export default function AdminEventsPage() {
     }
   };
 
-  const deleteEvent = async (event: Event) => {
-    if (
-      !window.confirm(
-        `Hapus event "${event.title}"? Kategori tiket terkait juga dapat terhapus.`,
-      )
-    ) {
-      return;
-    }
-
+  const confirmDeleteEvent = async () => {
+    if (!eventToDelete) return;
     setSaving(true);
     try {
-      await api.delete(`/events/${event.id}`);
+      await api.delete(`/events/${eventToDelete.id}`);
       success("Event berhasil dihapus.");
+      setEventToDelete(null);
       await queryClient.invalidateQueries({ queryKey: adminQueryKeys.root });
     } catch (err) {
       error(getApiErrorMessage(err, "Event gagal dihapus."));
@@ -340,9 +341,9 @@ export default function AdminEventsPage() {
         {artists.length === 0 && !loading && (
           <p className="mt-5 rounded-xl border border-amber-400/20 bg-amber-400/[0.06] px-4 py-3 text-xs leading-5 text-amber-200/80">
             Tambahkan artis terlebih dahulu di{" "}
-            <a className="font-semibold underline underline-offset-2" href="/admin/artists">
+            <Link className="font-semibold underline underline-offset-2" href="/admin/artists">
               halaman Artis
-            </a>{" "}
+            </Link>{" "}
             sebelum membuat event.
           </p>
         )}
@@ -554,7 +555,7 @@ export default function AdminEventsPage() {
                             </button>
                             <button
                               type="button"
-                              onClick={() => void deleteEvent(event)}
+                              onClick={() => setEventToDelete(event)}
                               disabled={saving}
                               aria-label={`Hapus ${event.title}`}
                               className="rounded-lg p-2 text-[#817a6a] transition hover:bg-rose-400/10 hover:text-rose-300 disabled:opacity-50"
@@ -653,7 +654,7 @@ export default function AdminEventsPage() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => void deleteEvent(event)}
+                          onClick={() => setEventToDelete(event)}
                           disabled={saving}
                           className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] font-medium text-rose-300 hover:bg-rose-400/10 disabled:opacity-50"
                         >
@@ -786,7 +787,7 @@ export default function AdminEventsPage() {
                             onChange={(event) =>
                               updatePerformance(index, { startTime: event.target.value })
                             }
-                            className={`${field} [color-scheme:dark]`}
+                            className={field}
                           />
                         </label>
                         <label className="block space-y-1.5">
@@ -800,7 +801,7 @@ export default function AdminEventsPage() {
                             onChange={(event) =>
                               updatePerformance(index, { endTime: event.target.value })
                             }
-                            className={`${field} [color-scheme:dark]`}
+                            className={field}
                           />
                         </label>
                       </div>
@@ -899,7 +900,7 @@ export default function AdminEventsPage() {
                     type="datetime-local"
                     value={eventDate}
                     onChange={(event) => setEventDate(event.target.value)}
-                    className={`${field} [color-scheme:dark]`}
+                    className={field}
                   />
                 </label>
               </div>
@@ -971,6 +972,21 @@ export default function AdminEventsPage() {
           </section>
         </div>
       )}
+      <ConfirmDialog
+        open={Boolean(eventToDelete)}
+        onOpenChange={(open) => {
+          if (!open && !saving) setEventToDelete(null);
+        }}
+        title="Hapus event?"
+        description={
+          eventToDelete
+            ? `Event "${eventToDelete.title}" akan dihapus. Kategori tiket terkait juga dapat terhapus.`
+            : ""
+        }
+        confirmLabel="Hapus event"
+        onConfirm={() => void confirmDeleteEvent()}
+        isLoading={saving}
+      />
     </div>
   );
 }

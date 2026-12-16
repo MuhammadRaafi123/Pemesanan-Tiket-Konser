@@ -94,7 +94,7 @@ export default function AdminRequestsPage() {
   };
 
   return (
-    <main className="min-h-full bg-[#f7f8ff] px-4 py-7 text-[#202b5c] sm:px-7 sm:py-9 xl:px-10">
+    <div className="min-h-full bg-[#f7f8ff] px-4 py-7 text-[#202b5c] sm:px-7 sm:py-9 xl:px-10">
       <div className="mx-auto max-w-6xl">
         <header className="flex flex-col justify-between gap-4 border-b border-[#e3e7f4] pb-6 sm:flex-row sm:items-end">
           <div>
@@ -123,7 +123,10 @@ export default function AdminRequestsPage() {
               const artistNames = (data.performances ?? []).map((performance) => artists.find((artist) => String(artist.id) === String(performance.artist_id))?.name || `Artis #${performance.artist_id}`);
               return <article key={request.id} className="overflow-hidden rounded-[22px] border border-[#e0e5f5] bg-white shadow-[0_10px_32px_rgba(50,65,120,0.06)]">
                 <div className="flex flex-col gap-4 p-4 sm:flex-row sm:p-5">
-                  {request.attachment_path ? <img src={resolveMediaUrl(request.attachment_path)} alt="" className={`shrink-0 rounded-2xl border border-[#e7ebf7] object-cover ${isEvent ? "h-36 w-24" : "h-24 w-24"}`} /> : <span className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#eaf0ff] to-[#f2eaff] text-[#665bd1]">{isEvent ? <Music2 className="h-7 w-7" /> : <Mic2 className="h-7 w-7" />}</span>}
+                  {request.attachment_path ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={resolveMediaUrl(request.attachment_path)} alt="" className={`shrink-0 rounded-2xl border border-[#e7ebf7] object-cover ${isEvent ? "h-36 w-24" : "h-24 w-24"}`} />
+                  ) : <span className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#eaf0ff] to-[#f2eaff] text-[#665bd1]">{isEvent ? <Music2 className="h-7 w-7" /> : <Mic2 className="h-7 w-7" />}</span>}
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2"><span className="rounded-full bg-[#eef0ff] px-2.5 py-1 text-[9px] font-extrabold uppercase tracking-wider text-[#5654c5]">{isEvent ? "Event baru" : "Artis baru"}</span><span className={`rounded-full border px-2.5 py-1 text-[9px] font-bold ${statusStyle[request.status]}`}>{statusLabel[request.status]}</span><span className="text-[10px] text-[#8790aa]">#{request.id}</span></div>
                     <h2 className="mt-2 text-lg font-extrabold text-[#202b5c]">{isEvent ? data.title : data.name}</h2>
@@ -144,6 +147,6 @@ export default function AdminRequestsPage() {
               </article>;
             })}</div>}
       </div>
-    </main>
+    </div>
   );
 }

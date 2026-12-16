@@ -32,7 +32,7 @@ export default function AdminProfilePage() {
   const [profile, setProfile] = useState<User | null>(user);
   const [name, setName] = useState(user?.name ?? "");
   const [phone, setPhone] = useState(user?.phone ?? "");
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(!user);
   const [saving, setSaving] = useState(false);
   const [passwordSaving, setPasswordSaving] = useState(false);
   const [loadError, setLoadError] = useState("");

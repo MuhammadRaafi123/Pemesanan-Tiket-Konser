@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import {
   LoaderCircle,
   Pencil,
@@ -18,6 +19,7 @@ import { getApiErrorMessage } from "@/lib/apiError";
 import { formatCurrency } from "@/lib/format";
 import type { TicketCategory as AdminTicket } from "@/features/events/types";
 import { adminQueryDefaults, adminQueryKeys, fetchAdminEventList, fetchAdminTicketList } from "@/features/admin/queries";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 
 const field =
   "h-11 w-full rounded-xl border border-white/10 bg-[#11110f] px-3 text-sm text-[#f5f0e5] outline-none transition placeholder:text-white/30 focus:border-[#c9a85e]";
@@ -37,11 +39,12 @@ export default function AdminTicketsPage() {
   });
   const tickets = useMemo(() => ticketsQuery.data ?? [], [ticketsQuery.data]);
   const events = useMemo(() => eventsQuery.data ?? [], [eventsQuery.data]);
-  const loading = false;
+  const loading = ticketsQuery.isPending || eventsQuery.isPending;
   const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [ticketEdit, setTicketEdit] = useState<AdminTicket | null>(null);
+  const [ticketToDelete, setTicketToDelete] = useState<AdminTicket | null>(null);
   const [eventId, setEventId] = useState("");
   const [categoryName, setCategoryName] = useState("");
   const [price, setPrice] = useState("");
@@ -126,19 +129,13 @@ export default function AdminTicketsPage() {
     }
   };
 
-  const deleteTicket = async (ticket: AdminTicket) => {
-    if (
-      !window.confirm(
-        `Hapus kategori "${ticket.category_name}"? Pastikan kategori ini tidak digunakan dalam transaksi.`,
-      )
-    ) {
-      return;
-    }
-
+  const confirmDeleteTicket = async () => {
+    if (!ticketToDelete) return;
     setSaving(true);
     try {
-      await api.delete(`/tickets/${ticket.id}`);
+      await api.delete(`/tickets/${ticketToDelete.id}`);
       success("Kategori tiket berhasil dihapus.");
+      setTicketToDelete(null);
       await queryClient.invalidateQueries({ queryKey: adminQueryKeys.root });
     } catch (err) {
       error(getApiErrorMessage(err, "Kategori tiket gagal dihapus."));
@@ -190,9 +187,9 @@ export default function AdminTicketsPage() {
         {events.length === 0 && !loading && (
           <p className="mt-5 rounded-xl border border-amber-400/20 bg-amber-400/[0.06] px-4 py-3 text-xs leading-5 text-amber-200/80">
             Belum ada event. Buat event terlebih dahulu di halaman{" "}
-            <a className="font-semibold underline underline-offset-2" href="/admin/events">
+            <Link className="font-semibold underline underline-offset-2" href="/admin/events">
               Event
-            </a>
+            </Link>
             .
           </p>
         )}
@@ -303,7 +300,7 @@ export default function AdminTicketsPage() {
                               </button>
                               <button
                                 type="button"
-                                onClick={() => void deleteTicket(ticket)}
+                                onClick={() => setTicketToDelete(ticket)}
                                 disabled={saving}
                                 aria-label={`Hapus ${ticket.category_name}`}
                                 className="rounded-lg p-2 text-[#817a6a] transition hover:bg-rose-400/10 hover:text-rose-300 disabled:opacity-50"
@@ -358,7 +355,7 @@ export default function AdminTicketsPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => void deleteTicket(ticket)}
+                        onClick={() => setTicketToDelete(ticket)}
                         disabled={saving}
                         className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] font-medium text-rose-300 hover:bg-rose-400/10 disabled:opacity-50"
                       >
@@ -495,6 +492,21 @@ export default function AdminTicketsPage() {
           </section>
         </div>
       )}
+      <ConfirmDialog
+        open={Boolean(ticketToDelete)}
+        onOpenChange={(open) => {
+          if (!open && !saving) setTicketToDelete(null);
+        }}
+        title="Hapus kategori tiket?"
+        description={
+          ticketToDelete
+            ? `Kategori "${ticketToDelete.category_name}" akan dihapus. Pastikan kategori ini tidak digunakan dalam transaksi.`
+            : ""
+        }
+        confirmLabel="Hapus kategori"
+        onConfirm={() => void confirmDeleteTicket()}
+        isLoading={saving}
+      />
     </div>
   );
 }

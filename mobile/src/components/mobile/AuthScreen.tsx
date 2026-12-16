@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, type KeyboardTypeOptions } from 'react-native';
 import { router } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
 import { Image } from 'expo-image';
 import Svg, { Path } from 'react-native-svg';
 import { forgotPassword, loginUser, registerUser, resetPassword, setAuthToken } from './api';
+import { useResponsiveLayout } from './useResponsiveLayout';
 
 const colors = {
   background: '#f7f4fa',
@@ -107,6 +108,7 @@ function AuthLink({ lead, label, href }: { lead: string; label: string; href: st
 }
 
 export default function AuthScreen({ path, token, redirect }: { path: string; token?: string | string[]; redirect?: string | string[] }) {
+  const { insets, topInset, bottomInset, gutter, isNarrow } = useResponsiveLayout();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -215,22 +217,23 @@ export default function AuthScreen({ path, token, redirect }: { path: string; to
     }
   };
 
-  return <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+  return <View style={[styles.safe, { paddingLeft: insets.left, paddingRight: insets.right }]}>
+    <StatusBar style="dark" />
     <ScrollView
       style={styles.screen}
-      contentContainerStyle={styles.page}
+      contentContainerStyle={[styles.page, { paddingTop: topInset + 16, paddingBottom: Math.max(bottomInset, 24) + 16, paddingHorizontal: gutter }]}
       keyboardShouldPersistTaps="handled"
     >
       <View style={styles.header}>
-        <Pressable onPress={() => router.replace('/' as never)} accessibilityLabel="Tixora beranda">
+        <Pressable accessibilityRole="button" onPress={() => router.replace('/' as never)} accessibilityLabel="Tixora beranda" style={styles.logoButton}>
           <Image
             source={require('@/assets/images/tixora-logo.png')}
-            style={styles.logo}
+            style={[styles.logo, isNarrow && styles.logoNarrow]}
             contentFit="contain"
             accessibilityLabel="Tixora"
           />
         </Pressable>
-        <Pressable onPress={() => router.canGoBack() ? router.back() : router.replace('/' as never)} style={styles.backButton}>
+        <Pressable accessibilityRole="button" onPress={() => router.canGoBack() ? router.back() : router.replace('/' as never)} style={styles.backButton}>
           <Text style={styles.backArrow}>‹</Text>
           <Text style={styles.backText}>Kembali</Text>
         </Pressable>
@@ -297,16 +300,18 @@ export default function AuthScreen({ path, token, redirect }: { path: string; to
 
       <Text style={styles.tagline}>Tixora | Temukan momen musikmu.</Text>
     </ScrollView>
-  </SafeAreaView>;
+  </View>;
 }
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
   screen: { flex: 1, backgroundColor: colors.background },
-  page: { paddingHorizontal: 20, paddingTop: 20, paddingBottom: 40, alignSelf: 'center', width: '100%', maxWidth: 520 },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 30 },
+  page: { alignSelf: 'center', width: '100%', maxWidth: 520 },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24 },
+  logoButton: { minHeight: 44, justifyContent: 'center' },
   logo: { width: 94, height: 46 },
-  backButton: { height: 38, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 13, borderRadius: 22, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.white },
+  logoNarrow: { width: 78, height: 38 },
+  backButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, borderRadius: 22, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.white },
   backArrow: { color: colors.muted, fontSize: 23, lineHeight: 25 },
   backText: { color: colors.muted, fontSize: 12, fontWeight: '700' },
   formContent: { gap: 20 },

@@ -1,9 +1,9 @@
 import { router, Slot, usePathname } from 'expo-router';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Animated, Pressable, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { getAuthStorageError, isAuthRestored, isAuthenticated, subscribeAuth } from '@/components/mobile/api';
+import { useResponsiveLayout } from '@/components/mobile/useResponsiveLayout';
 
 const publicTabs = [
   { label: 'Beranda', href: '/', icon: 'home' },
@@ -80,6 +80,7 @@ export default function TabsLayout() {
   const authRestored = useSyncExternalStore(subscribeAuth, isAuthRestored, () => false);
   const authenticated = useSyncExternalStore(subscribeAuth, isAuthenticated, () => false);
   const authStorageError = useSyncExternalStore(subscribeAuth, getAuthStorageError, () => null);
+  const { bottomInset, insets, gutter } = useResponsiveLayout();
   const tabs = authenticated ? authenticatedTabs : publicTabs;
 
   if (!authRestored) return <View style={styles.loadingRoot}><ActivityIndicator color="#6d28d9" /></View>;
@@ -88,7 +89,14 @@ export default function TabsLayout() {
     <View style={styles.content}>
       <Slot />
     </View>
-    <SafeAreaView edges={['bottom']} style={styles.navSafeArea}>
+    <View style={[
+      styles.navSafeArea,
+      {
+        paddingBottom: Math.max(bottomInset, 10),
+        paddingLeft: Math.max(gutter, insets.left),
+        paddingRight: Math.max(gutter, insets.right),
+      },
+    ]}>
       {authStorageError ? <Text style={styles.authStorageError}>{authStorageError}</Text> : null}
       <View style={styles.navBar}>
         {tabs.map((tab) => {
@@ -102,7 +110,7 @@ export default function TabsLayout() {
           />;
         })}
       </View>
-    </SafeAreaView>
+    </View>
   </View>;
 }
 
@@ -112,15 +120,18 @@ const styles = StyleSheet.create({
   content: { flex: 1 },
   navSafeArea: {
     backgroundColor: '#f2effb',
-    paddingHorizontal: 20,
     paddingTop: 6,
   },
-  authStorageError: { color: '#b42318', fontSize: 10, textAlign: 'center', marginBottom: 6 },
+  authStorageError: { color: '#b42318', fontSize: 11, textAlign: 'center', marginBottom: 6 },
   navBar: {
-    height: 60,
+    width: '100%',
+    maxWidth: 560,
+    alignSelf: 'center',
+    minHeight: 60,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 5,
+    paddingHorizontal: 6,
+    paddingVertical: 6,
     borderWidth: 1,
     borderColor: '#e9e4f0',
     borderRadius: 20,
@@ -133,14 +144,16 @@ const styles = StyleSheet.create({
   },
   tabPressable: {
     flex: 1,
+    minWidth: 44,
   },
   tab: {
     position: 'relative',
-    height: 46,
+    minHeight: 48,
     flexDirection: 'column',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 2,
+    paddingHorizontal: 4,
     borderRadius: 15,
   },
   tabSelectedBackground: {
@@ -148,6 +161,6 @@ const styles = StyleSheet.create({
     borderRadius: 15,
     backgroundColor: '#f0ebff',
   },
-  label: { color: '#777087', fontSize: 10, fontWeight: '700' },
+  label: { color: '#5d566f', fontSize: 11, fontWeight: '700' },
   labelSelected: { color: '#5b21b6', fontWeight: '900' },
 });

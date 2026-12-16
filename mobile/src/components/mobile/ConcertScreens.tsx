@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { ActivityIndicator, Animated, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { Image } from 'expo-image';
+import { StatusBar } from 'expo-status-bar';
 import Svg, { Defs, G, LinearGradient, Path, Stop } from 'react-native-svg';
 import { router, useLocalSearchParams, usePathname } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { dateLabel, fetchArtistById, fetchArtists, fetchEventById, fetchEvents, isAuthenticated, mediaUrl, rupiah, subscribeAuth, timeLabel, type Artist, type ConcertEvent } from './api';
+import { useResponsiveLayout } from './useResponsiveLayout';
 
 function goBackOrHome() {
   if (router.canGoBack()) router.back();
@@ -96,11 +97,6 @@ const TICKETS = [
   { name: 'VIP', price: 1650000, perks: ['Zona dekat panggung', 'Dedicated entrance', 'Merchandise eksklusif'] },
   { name: 'VVIP', price: 2850000, perks: ['Premium viewing deck', 'Lounge & refreshments', 'Meet & greet session'] },
 ];
-const REVIEWS = [
-  { category: 'Pembelian tiket', quote: 'Alur pemesanan terasa simpel dan informasi kategori tiket mudah dipahami.' },
-  { category: 'Pengalaman event', quote: 'Pilihan konsernya menarik. Detail tanggal dan lokasi membantu saat memilih acara.' },
-  { category: 'E-ticket', quote: 'Tiket digital mudah ditemukan kembali saat dibutuhkan.' },
-];
 
 export default function ConcertScreens({ mode }: { mode?: Mode }) {
   const authenticated = useSyncExternalStore(subscribeAuth, isAuthenticated, () => false);
@@ -179,13 +175,90 @@ export default function ConcertScreens({ mode }: { mode?: Mode }) {
 }
 
 export function AccountScreen() {
+  const { topInset, insets, gutter, maxContentWidth } = useResponsiveLayout();
   const groups = [
     { title: 'AKUN PENGGUNA', items: [['Pesanan saya', '/orders'], ['Tiket saya', '/tickets'], ['Profil', '/profile']] },
     { title: 'LAINNYA', items: [['Kebijakan pembayaran', '/scan-payment']] },
     { title: 'ADMINISTRATOR', items: [['Dashboard', '/admin'], ['Kelola event', '/admin/events'], ['Kelola artis', '/admin/artists'], ['Kelola pesanan', '/admin/orders'], ['Kelola pengguna', '/admin/users'], ['Permintaan katalog', '/admin/requests'], ['Pemindaian tiket', '/admin/scan']] },
   ];
-  return <SafeAreaView style={s.safeLight} edges={['top']}><ScrollView style={s.screenLight} contentContainerStyle={s.accountPage}><TopBar light /><View style={s.accountIntro}><Text style={s.eyebrow}>TIXORA MEMBERSHIP</Text><Text style={s.accountTitle}>Akun & layanan</Text><Text style={s.bodyMuted}>Masuk untuk mengelola pesanan, tiket, dan informasi profil.</Text><View style={s.accountActions}><PrimaryButton title="Masuk" onPress={() => router.push('/login' as never)} /><Pressable style={s.accountSignup} onPress={() => router.push('/register' as never)}><Text style={s.accountSignupText}>Buat akun</Text></Pressable></View></View>{groups.map((group) => <View key={group.title} style={s.accountGroup}><Text style={s.accountGroupTitle}>{group.title}</Text><View style={s.accountGroupCard}>{group.items.map(([title, href]) => <Pressable key={href} onPress={() => router.push(href as never)} style={s.accountLink}><Text style={s.accountLinkText}>{title}</Text><InterfaceIcon name="chevron-right" color="#8b5cf6" size={18} /></Pressable>)}</View></View>)}<Text style={s.accountFootnote}>Tixora · Temukan momen musikmu.</Text></ScrollView></SafeAreaView>;
+  return <View style={[s.safeLight, { paddingLeft: insets.left, paddingRight: insets.right }]}>
+    <StatusBar style="dark" />
+    <ScrollView style={s.screenLight} contentContainerStyle={[s.accountPage, { paddingTop: topInset + 72, paddingHorizontal: gutter, alignItems: 'center' }]}>
+      <View style={[s.responsiveInner, maxContentWidth ? { maxWidth: maxContentWidth } : null]}>
+        <View style={s.accountIntro}>
+          <Text style={s.eyebrow}>TIXORA MEMBERSHIP</Text>
+          <Text style={s.accountTitle}>Akun & layanan</Text>
+          <Text style={s.bodyMuted}>Masuk untuk mengelola pesanan, tiket, dan informasi profil.</Text>
+          <View style={s.accountActions}>
+            <PrimaryButton title="Masuk" onPress={() => router.push('/login' as never)} />
+            <Pressable accessibilityRole="button" style={s.accountSignup} onPress={() => router.push('/register' as never)}>
+              <Text style={s.accountSignupText}>Buat akun</Text>
+            </Pressable>
+          </View>
+        </View>
+        {groups.map((group) => (
+          <View key={group.title} style={s.accountGroup}>
+            <Text style={s.accountGroupTitle}>{group.title}</Text>
+            <View style={s.accountGroupCard}>
+              {group.items.map(([title, href]) => (
+                <Pressable key={href} accessibilityRole="button" onPress={() => router.push(href as never)} style={s.accountLink}>
+                  <Text style={s.accountLinkText}>{title}</Text>
+                  <InterfaceIcon name="chevron-right" color="#8b5cf6" size={18} />
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        ))}
+        <Text style={s.accountFootnote}>Tixora · Temukan momen musikmu.</Text>
+      </View>
+    </ScrollView>
+    <View pointerEvents="box-none" style={[s.catalogNavbar, { paddingTop: topInset, paddingLeft: insets.left, paddingRight: insets.right }]}>
+      <TopBar light />
+    </View>
+  </View>;
 }
+
+type LandingHeaderHandle = { setScrolled: (next: boolean) => void };
+
+const LandingHeader = forwardRef<LandingHeaderHandle, {
+  scrollY: Animated.Value;
+  topInset: number;
+  leftInset: number;
+  rightInset: number;
+}>(function LandingHeader({ scrollY, topInset, leftInset, rightInset }, ref) {
+  const [scrolled, setScrolled] = useState(false);
+
+  useImperativeHandle(ref, () => ({ setScrolled }), []);
+
+  const backdropOpacity = scrollY.interpolate({
+    inputRange: [0, 28],
+    outputRange: [0, 1],
+    extrapolate: 'clamp',
+  });
+
+  return <View
+    pointerEvents="box-none"
+    style={[
+      s.landingHeader,
+      {
+        paddingTop: topInset,
+        paddingLeft: leftInset,
+        paddingRight: rightInset,
+      },
+    ]}
+  >
+    <StatusBar style={scrolled ? 'dark' : 'light'} />
+    <Animated.View
+      pointerEvents="none"
+      style={[
+        StyleSheet.absoluteFill,
+        s.landingHeaderBackdrop,
+        { opacity: backdropOpacity },
+      ]}
+    />
+    <TopBar light={scrolled} transparent />
+  </View>;
+});
 
 function LandingHome(props: {
   events: ConcertEvent[]; artists: Artist[]; event: ConcertEvent | null; loading: boolean; error: string; query: string;
@@ -193,80 +266,213 @@ function LandingHome(props: {
   selectedTicket: string; setSelectedTicket: (value: string) => void; onRetry: () => void;
 }) {
   const { events, artists, event, loading, error, query, setQuery, filteredEvents, selectedGenre, setSelectedGenre, selectedTicket, setSelectedTicket, onRetry } = props;
-  const [headerScrolled, setHeaderScrolled] = useState(false);
-  const headerProgress = useRef(new Animated.Value(0)).current;
-  const stageRotation = useRef(new Animated.Value(0)).current;
-  const heroMotion = useRef(new Animated.Value(0)).current;
+  const { height, insets, topInset, gutter, isNarrow, isTablet, isDesktop, maxContentWidth, getColumns, getCardWidth } = useResponsiveLayout();
+  const [scrollY] = useState(() => new Animated.Value(0));
+  const headerRef = useRef<LandingHeaderHandle>(null);
+  const scrolledRef = useRef(false);
   const ticket = TICKETS.find((item) => item.name === selectedTicket) || TICKETS[0];
-  useEffect(() => {
-    const motion = Animated.loop(Animated.sequence([
-      Animated.timing(heroMotion, { toValue: 1, duration: 12000, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-      Animated.timing(heroMotion, { toValue: 0, duration: 12000, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-    ]));
-    motion.start();
-    return () => motion.stop();
-  }, [heroMotion]);
-  useEffect(() => {
-    const spin = Animated.loop(Animated.timing(stageRotation, { toValue: 1, duration: 18000, easing: Easing.linear, useNativeDriver: true }));
-    spin.start();
-    return () => spin.stop();
-  }, [stageRotation]);
-  return <SafeAreaView style={s.safeNight} edges={['top']}><ScrollView style={s.screenDark} contentContainerStyle={s.landingPage} keyboardShouldPersistTaps="handled" onScroll={(scroll) => { const scrolled = scroll.nativeEvent.contentOffset.y > 16; if (scrolled !== headerScrolled) { setHeaderScrolled(scrolled); Animated.timing(headerProgress, { toValue: scrolled ? 1 : 0, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start(); } }} scrollEventThrottle={16}>
-    <View style={s.hero}>
-      <Animated.View style={[s.heroImageMotion, { transform: [
-        { scale: heroMotion.interpolate({ inputRange: [0, 1], outputRange: [1.06, 1.14] }) },
-        { translateX: heroMotion.interpolate({ inputRange: [0, 1], outputRange: [5, -5] }) },
-        { translateY: heroMotion.interpolate({ inputRange: [0, 1], outputRange: [0, -8] }) },
-      ] }]}><Image source={landingBackground} style={s.heroImage} contentFit="cover" transition={200} /></Animated.View>
-      <View pointerEvents="none" style={s.eventPosterShade} />
-      <View style={s.heroContent}>
-        <View style={s.heroTextGroup}>
-          <Text style={s.heroTitle}>TIXORA</Text><Text style={s.heroAccent}>TEMUKAN{ '\n' }MOMEN{ '\n' }MUSIKMU</Text>
-          {event && event.title.trim().toLocaleLowerCase('id') !== 'test' ? <Text style={s.featureEventTitle}>{event.title}</Text> : null}
-          <Text style={s.heroCopy}>Temukan konser favorit, kenali lineup artis, dan pesan tiket resmi dengan mudah lewat Tixora. Pilih konsermu, amankan tiketnya, dan nikmati momen musik yang paling kamu tunggu.</Text>
+
+  const syncScrolled = (y: number) => {
+    const next = y > 16;
+    if (next !== scrolledRef.current) {
+      scrolledRef.current = next;
+      headerRef.current?.setScrolled(next);
+    }
+  };
+
+  const handleScroll = useMemo(
+    () => Animated.event(
+      [{ nativeEvent: { contentOffset: { y: scrollY } } }],
+      {
+        useNativeDriver: true,
+        listener: (scrollEvent: NativeSyntheticEvent<NativeScrollEvent>) => {
+          syncScrolled(scrollEvent.nativeEvent.contentOffset.y);
+        },
+      },
+    ),
+    [scrollY],
+  );
+
+  const eventCols = getColumns('compactEvents');
+  const eventCardWidth = getCardWidth(eventCols, 12);
+  const ticketCols = getColumns('options');
+  const ticketTabWidth = getCardWidth(ticketCols, 8);
+  const heroMinHeight = Math.min(Math.max(height * 0.58, 420), 560);
+  const genreCardWidth = isNarrow ? 136 : isTablet || isDesktop ? 168 : 148;
+  const isWide = isTablet || isDesktop;
+
+  return <View style={[s.safeNight, { paddingLeft: insets.left, paddingRight: insets.right }]}>
+    <Animated.ScrollView
+      style={s.screenDark}
+      contentContainerStyle={s.landingPage}
+      keyboardShouldPersistTaps="handled"
+      onScroll={handleScroll}
+      onScrollEndDrag={(scrollEvent) => syncScrolled(scrollEvent.nativeEvent.contentOffset.y)}
+      onMomentumScrollEnd={(scrollEvent) => syncScrolled(scrollEvent.nativeEvent.contentOffset.y)}
+      scrollEventThrottle={16}
+    >
+      <View style={[s.hero, { minHeight: heroMinHeight, paddingTop: topInset + (isNarrow ? 68 : 78), paddingBottom: isNarrow ? 34 : 48, paddingHorizontal: gutter }]}>
+        <View style={s.heroImageMotion}>
+          <Image source={landingBackground} style={s.heroImage} contentFit="cover" transition={200} />
         </View>
-        <View style={s.heroActions}><PrimaryButton title="Pesan Tiket" onPress={() => event && openTicketFlow(`/events/${event.slug || event.id}`)} /><Pressable style={s.outlineButton} onPress={() => router.push('/artists' as never)}><Text style={s.outlineText}>Lihat lineup</Text><InterfaceIcon name="arrow-down" color="white" size={15} /></Pressable></View>
-        <Text style={s.heroTrust}>Tiket resmi Tixora  <Text style={s.dot}>{'\u00B7'}</Text>  E-ticket instan  <Text style={s.dot}>{'\u00B7'}</Text>  Pembayaran aman</Text>
+        <View pointerEvents="none" style={s.eventPosterShade} />
+        <View style={[s.heroContent, maxContentWidth ? { maxWidth: maxContentWidth, alignSelf: 'center', width: '100%' } : null]}>
+          <View style={s.heroTextGroup}>
+            <Text style={[s.heroTitle, isNarrow && s.heroTitleNarrow, isWide && s.heroTitleWide]}>TIXORA</Text>
+            <Text style={[s.heroAccent, isNarrow && s.heroAccentNarrow, isWide && s.heroAccentWide]}>TEMUKAN{'\n'}MOMEN{'\n'}MUSIKMU</Text>
+            {event && event.title.trim().toLocaleLowerCase('id') !== 'test' ? <Text style={s.featureEventTitle}>{event.title}</Text> : null}
+            <Text style={[s.heroCopy, isNarrow && s.heroCopyNarrow, isWide && s.heroCopyWide]}>Temukan konser favorit, kenali lineup artis, dan pesan tiket resmi dengan mudah lewat Tixora. Pilih konsermu, amankan tiketnya, dan nikmati momen musik yang paling kamu tunggu.</Text>
+          </View>
+          <View style={s.heroActions}>
+            <PrimaryButton title="Pesan Tiket" onPress={() => event ? openTicketFlow(`/events/${event.slug || event.id}`) : router.push('/explore' as never)} />
+            <Pressable accessibilityRole="button" style={s.outlineButton} onPress={() => router.push('/artists' as never)}>
+              <Text style={s.outlineText}>Lihat lineup</Text>
+              <InterfaceIcon name="arrow-down" color="white" size={15} />
+            </Pressable>
+          </View>
+          <Text style={s.heroTrust}>Tiket resmi Tixora  <Text style={s.dot}>{'\u00B7'}</Text>  E-ticket instan  <Text style={s.dot}>{'\u00B7'}</Text>  Pembayaran aman</Text>
+        </View>
       </View>
-    </View>
 
-    <View style={s.landingSearch}>
-      <View style={[s.searchBox, s.landingSearchBox]}>
-        <SearchGlyph color="#6d28d9" />
-        <TextInput value={query} onChangeText={setQuery} placeholder="Cari konser, artis, atau venue" placeholderTextColor="#9691a1" style={s.searchInput} returnKeyType="search" />
-        <Pressable onPress={() => setQuery('')} accessibilityLabel="Hapus pencarian">
-          <Text style={s.searchClear}>{query ? 'Hapus' : ''}</Text>
-        </Pressable>
+      <View style={[s.landingSearch, { paddingHorizontal: gutter, alignItems: 'center' }]}>
+        <View style={[s.searchBox, s.landingSearchBox, maxContentWidth ? { maxWidth: maxContentWidth, width: '100%' } : { width: '100%' }]}>
+          <SearchGlyph color="#6d28d9" />
+          <TextInput value={query} onChangeText={setQuery} placeholder="Cari konser, artis, atau venue" placeholderTextColor="#756e87" style={s.searchInput} returnKeyType="search" />
+          {query ? <Pressable accessibilityRole="button" onPress={() => setQuery('')} accessibilityLabel="Hapus pencarian" style={s.searchClearButton}>
+            <Text style={s.searchClear}>Hapus</Text>
+          </Pressable> : null}
+        </View>
       </View>
-    </View>
 
-    <View style={s.lightSection}>
-      <SectionHeader eyebrow="PILIH SUASANA" title="Jelajahi berdasarkan genre" description="Temukan konser yang cocok dengan musik favoritmu." />
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.genreRail}>
-        {GENRES.map((genre, index) => {
-        const genreEvent = events.find((item) => matchesGenre(item, genre.id, artists)) || events[index];
-        const artwork = mediaUrl(genreEvent?.poster);
-        const count = events.filter((item) => matchesGenre(item, genre.id, artists)).length;
-        return <Pressable key={genre.id} onPress={() => router.push(`/explore?genre=${encodeURIComponent(genre.id)}` as never)} style={s.genreCard}>
-          {artwork ? <Image source={{ uri: artwork }} style={s.genreImage} contentFit="cover" transition={180} /> : null}<View style={s.genreShade} />
-          <View style={s.genreIcon}><InterfaceIcon name="music" color="white" size={18} /></View><Text style={s.genreName}>{genre.label}</Text><Text style={s.genreCount}>{count} konser</Text>
-        </Pressable>;
-        })}
-      </ScrollView>
-    </View>
+      <View style={[s.lightSection, { paddingHorizontal: gutter, alignItems: 'center' }]}>
+        <View style={[s.responsiveInner, maxContentWidth ? { maxWidth: maxContentWidth } : null]}>
+          <SectionHeader eyebrow="PILIH SUASANA" title="Jelajahi berdasarkan genre" description="Temukan konser yang cocok dengan musik favoritmu." />
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[s.genreRail, { paddingRight: gutter }]}>
+            {GENRES.map((genre, index) => {
+              const genreEvent = events.find((item) => matchesGenre(item, genre.id, artists)) || events[index];
+              const artwork = mediaUrl(genreEvent?.poster);
+              const count = events.filter((item) => matchesGenre(item, genre.id, artists)).length;
+              return <Pressable key={genre.id} accessibilityRole="button" onPress={() => router.push(`/explore?genre=${encodeURIComponent(genre.id)}` as never)} style={[s.genreCard, { width: genreCardWidth }]}>
+                {artwork ? <Image source={{ uri: artwork }} style={s.genreImage} contentFit="cover" transition={180} /> : null}
+                <View style={s.genreShade} />
+                <View style={s.genreIcon}><InterfaceIcon name="music" color="white" size={18} /></View>
+                <Text style={s.genreName}>{genre.label}</Text>
+                <Text style={s.genreCount}>{count} konser</Text>
+              </Pressable>;
+            })}
+          </ScrollView>
+        </View>
+      </View>
 
-    <View style={s.eventSection}>
-      <View style={s.eventSectionHead}><View style={s.eventSectionTitle}><Text style={s.eyebrow}>KONSER PILIHAN</Text><Text style={[s.sectionHeading, s.homeEventHeading]}>{selectedGenre === 'all' ? 'Event konser' : `Konser ${GENRES.find((item) => item.id === selectedGenre)?.label || selectedGenre}`}</Text><Text style={[s.bodyMuted, s.homeEventDescription]}>Pilih event dan amankan tiketmu.</Text></View><View style={s.eventHeaderActions}><Pressable onPress={() => setSelectedGenre('all')} style={[s.webGenreButton, selectedGenre === 'all' && s.webGenreButtonSelected]}><Text style={[s.filterText, selectedGenre === 'all' && s.filterTextSelected]}>Semua Genre</Text></Pressable><Pressable onPress={() => router.push('/explore' as never)} style={s.sectionActionButton}><Text style={s.sectionAction}>Lihat semua</Text><InterfaceIcon name="arrow-right" color="#6d28d9" size={14} /></Pressable></View></View>
-      {loading ? <LoadingState /> : error ? <ErrorState message={error} onRetry={onRetry} /> : <View style={[s.mobileEventList, s.mobileEventGrid]}>{filteredEvents.slice(0, 4).map((item) => <LandingEventCard key={item.id} event={item} compact />)}{filteredEvents.length === 0 ? <View style={s.mobileEventEmpty}><EmptyState /></View> : null}</View>}
-    </View>
+      <View style={[s.eventSection, { paddingHorizontal: gutter, alignItems: 'center' }]}>
+        <View style={[s.responsiveInner, maxContentWidth ? { maxWidth: maxContentWidth } : null]}>
+          <View style={s.eventSectionHead}>
+            <View style={s.eventSectionTitle}>
+              <Text style={s.eyebrow}>KONSER PILIHAN</Text>
+              <Text style={[s.sectionHeading, s.homeEventHeading]}>{selectedGenre === 'all' ? 'Event konser' : `Konser ${GENRES.find((item) => item.id === selectedGenre)?.label || selectedGenre}`}</Text>
+              <Text style={[s.bodyMuted, s.homeEventDescription]}>Pilih event dan amankan tiketmu.</Text>
+            </View>
+            <View style={s.eventHeaderActions}>
+              <Pressable accessibilityRole="button" onPress={() => setSelectedGenre('all')} style={[s.webGenreButton, selectedGenre === 'all' && s.webGenreButtonSelected]}>
+                <Text style={[s.filterText, selectedGenre === 'all' && s.filterTextSelected]}>Semua Genre</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" onPress={() => router.push('/explore' as never)} style={s.sectionActionButton}>
+                <Text style={s.sectionAction}>Lihat semua</Text>
+                <InterfaceIcon name="arrow-right" color="#6d28d9" size={14} />
+              </Pressable>
+            </View>
+          </View>
+          {loading ? <LoadingState /> : error ? <ErrorState message={error} onRetry={onRetry} /> : <View style={s.mobileEventGrid}>
+            {filteredEvents.slice(0, 4).map((item) => <LandingEventCard key={item.id} event={item} compact cardWidth={eventCardWidth} />)}
+            {filteredEvents.length === 0 ? <View style={s.mobileEventEmpty}><EmptyState /></View> : null}
+          </View>}
+        </View>
+      </View>
 
-    <View style={s.experienceSection}><View style={s.experienceImage}><Image source={landingBackground} style={s.experiencePhoto} contentFit="cover" /><View style={s.experienceImageShade} /><View style={s.experienceImageCaption}><Text style={s.darkEyebrow}>MUSIC FOR EVERY MOMENT</Text><Text style={s.experienceImageTitle}>Musik yang terasa dekat, di setiap suasana.</Text></View></View><Text style={s.experienceEyebrow}>THE EXPERIENCE</Text><Text style={s.experienceHeading}>Lebih dari sekadar <Text style={s.experienceAccent}>live music.</Text></Text><Text style={s.experienceCopy}>Datang untuk musiknya. Pulang membawa cerita yang akan kamu ulang terus.</Text><View style={s.experienceHighlights}>{[['01', 'Energi panggung yang terasa langsung', 'Rasakan setiap chorus, riff, dan drop dalam pengalaman musik yang bisa dinikmati bersama.'], ['02', 'Penampilan berkesan dari para artis', 'Temukan konser dan lineup pilihan untuk berbagai suasana dan jenis acara.'], ['03', 'Cerita dan kenangan untuk dibawa pulang', 'Nikmati musik, suasana, dan momen yang membuat setiap acara terasa istimewa.']].map(([number, title, description]) => <View key={number} style={s.experienceHighlight}><Text style={s.featureNumber}>{number}</Text><View style={s.experienceHighlightText}><Text style={s.featureTitle}>{title}</Text><Text style={s.featureDescription}>{description}</Text></View></View>)}</View></View>
+      <View style={[s.experienceSection, { paddingHorizontal: gutter, alignItems: 'center' }]}>
+        <View style={[s.responsiveInner, maxContentWidth ? { maxWidth: maxContentWidth } : null]}>
+          <View style={[s.experienceSplit, isWide && s.experienceSplitWide]}>
+            <View style={[s.experienceImage, isWide && s.experienceImageWide]}>
+              <Image source={landingBackground} style={s.experiencePhoto} contentFit="cover" />
+              <View style={s.experienceImageShade} />
+              <View style={s.experienceImageCaption}>
+                <Text style={s.darkEyebrow}>MUSIC FOR EVERY MOMENT</Text>
+                <Text style={s.experienceImageTitle}>Musik yang terasa dekat, di setiap suasana.</Text>
+              </View>
+            </View>
+            <View style={isWide ? s.experienceCopyCol : undefined}>
+              <Text style={s.experienceEyebrow}>THE EXPERIENCE</Text>
+              <Text style={s.experienceHeading}>Lebih dari sekadar <Text style={s.experienceAccent}>live music.</Text></Text>
+              <Text style={s.experienceCopy}>Datang untuk musiknya. Pulang membawa cerita yang akan kamu ulang terus.</Text>
+              <View style={s.experienceHighlights}>
+                {[['01', 'Energi panggung yang terasa langsung', 'Rasakan setiap chorus, riff, dan drop dalam pengalaman musik yang bisa dinikmati bersama.'], ['02', 'Penampilan berkesan dari para artis', 'Temukan konser dan lineup pilihan untuk berbagai suasana dan jenis acara.'], ['03', 'Cerita dan kenangan untuk dibawa pulang', 'Nikmati musik, suasana, dan momen yang membuat setiap acara terasa istimewa.']].map(([number, title, description]) => (
+                  <View key={number} style={s.experienceHighlight}>
+                    <Text style={s.featureNumber}>{number}</Text>
+                    <View style={s.experienceHighlightText}>
+                      <Text style={s.featureTitle}>{title}</Text>
+                      <Text style={s.featureDescription}>{description}</Text>
+                    </View>
+                  </View>
+                ))}
+              </View>
+            </View>
+          </View>
+        </View>
+      </View>
 
-    <View style={s.ticketSection}><Text style={s.ticketEyebrow}>PILIH PENGALAMANMU</Text><Text style={s.ticketHeading}>Panggung &amp; harga tiket<Text style={s.ticketHeadingAccent}>.</Text></Text><Text style={s.ticketLead}>Ilustrasi area panggung dan contoh kategori tiket. Kategori serta harga aktual bisa berbeda pada setiap event.</Text><View style={s.stageDiagram}><Text style={s.stageEyebrow}>3D STAGE VIEW</Text><Text style={s.stageHint}>Ketuk zona panggung untuk memilih area</Text><Animated.View style={[s.stageSvgWrap, { transform: [{ perspective: 1100 }, { rotateX: '8deg' }, { rotateY: stageRotation.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) }] }]}><StageIllustration selectedTicket={selectedTicket} onSelect={setSelectedTicket} /></Animated.View><Text style={s.stageCaption}>MODEL ILUSTRASI  {'\u00B7'}  TAMPILAN DAPAT BERBEDA TIAP EVENT</Text></View><View style={s.ticketInfoHead}><View><Text style={s.ticketInfoTitle}>Contoh kategori tiket</Text><Text style={s.ticketInfoSubtitle}>Pilih area ilustrasi untuk melihat fasilitas tiket.</Text></View><Text style={s.ticketIllustrationLabel}>ILUSTRASI</Text></View><View style={s.ticketSelector}>{TICKETS.map((item) => <Pressable key={item.name} onPress={() => setSelectedTicket(item.name)} style={[s.ticketTab, selectedTicket === item.name && s.ticketTabActive]}><Text style={[s.ticketTabLabel, selectedTicket === item.name && s.ticketTabLabelActive]}>{item.name}</Text><Text style={s.ticketInfoSubtitle}>{['Area reguler', 'Festival floor', 'Zona VIP', 'Zona premium'][TICKETS.indexOf(item)]}</Text></Pressable>)}</View><View style={s.ticketExample}><Text style={s.darkEyebrow}>CONTOH KATEGORI</Text><Text style={s.ticketName}>{ticket.name}</Text><Text style={s.ticketPrice}>{rupiah(ticket.price)}</Text><View style={s.ticketDivider} /><Text style={s.ticketSubheading}>LOKASI AREA</Text><Text style={s.ticketZoneLabel}>{['Area reguler di sisi kiri panggung', 'Festival floor, tepat di depan panggung', 'Zona VIP di sisi depan panggung', 'Zona premium, paling dekat dengan panggung'][TICKETS.findIndex((item) => item.name === selectedTicket)]}</Text><Text style={s.ticketSubheading}>YANG TERMASUK</Text>{ticket.perks.map((perk) => <View key={perk} style={s.ticketPerkRow}><InterfaceIcon name="check" color="#6d28d9" size={14} /><Text style={s.ticketPerk}>{perk}</Text></View>)}<PrimaryButton title="Lihat event" onPress={() => event && router.push(`/events/${event.slug || event.id}` as never)} /></View><Text style={s.ticketDisclaimer}>Kategori, fasilitas, dan harga di atas hanya contoh ilustrasi. Lihat detail event untuk informasi tiket sebenarnya.</Text></View>
+      <View style={[s.ticketSection, { paddingHorizontal: gutter, alignItems: 'center' }]}>
+        <View style={[s.responsiveInner, maxContentWidth ? { maxWidth: maxContentWidth } : null]}>
+          <Text style={s.ticketEyebrow}>PILIH PENGALAMANMU</Text>
+          <Text style={s.ticketHeading}>Panggung &amp; harga tiket<Text style={s.ticketHeadingAccent}>.</Text></Text>
+          <Text style={s.ticketLead}>Ilustrasi area panggung dan contoh kategori tiket. Kategori serta harga aktual bisa berbeda pada setiap event.</Text>
+          <View style={[s.stageDiagram, isWide && s.stageDiagramWide]}>
+            <Text style={s.stageEyebrow}>STAGE VIEW</Text>
+            <Text style={s.stageHint}>Ketuk zona panggung untuk memilih area</Text>
+            <View style={s.stageSvgWrap}>
+              <StageIllustration selectedTicket={selectedTicket} onSelect={setSelectedTicket} />
+            </View>
+            <Text style={s.stageCaption}>MODEL ILUSTRASI  {'\u00B7'}  TAMPILAN DAPAT BERBEDA TIAP EVENT</Text>
+          </View>
+          <View style={s.ticketInfoHead}>
+            <View style={{ flex: 1 }}>
+              <Text style={s.ticketInfoTitle}>Contoh kategori tiket</Text>
+              <Text style={s.ticketInfoSubtitle}>Pilih area ilustrasi untuk melihat fasilitas tiket.</Text>
+            </View>
+            <Text style={s.ticketIllustrationLabel}>ILUSTRASI</Text>
+          </View>
+          <View style={s.ticketSelector}>
+            {TICKETS.map((item, idx) => (
+              <Pressable key={item.name} accessibilityRole="button" onPress={() => setSelectedTicket(item.name)} style={[s.ticketTab, { width: ticketTabWidth }, selectedTicket === item.name && s.ticketTabActive]}>
+                <Text style={[s.ticketTabLabel, selectedTicket === item.name && s.ticketTabLabelActive]}>{item.name}</Text>
+                <Text style={s.ticketInfoSubtitle}>{['Area reguler', 'Festival floor', 'Zona VIP', 'Zona premium'][idx]}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <View style={s.ticketExample}>
+            <Text style={s.eyebrow}>CONTOH KATEGORI</Text>
+            <Text style={s.ticketName}>{ticket.name}</Text>
+            <Text style={s.ticketPrice}>{rupiah(ticket.price)}</Text>
+            <View style={s.ticketDivider} />
+            <Text style={s.ticketSubheading}>LOKASI AREA</Text>
+            <Text style={s.ticketZoneLabel}>{['Area reguler di sisi kiri panggung', 'Festival floor, tepat di depan panggung', 'Zona VIP di sisi depan panggung', 'Zona premium, paling dekat dengan panggung'][TICKETS.findIndex((item) => item.name === selectedTicket)]}</Text>
+            <Text style={s.ticketSubheading}>YANG TERMASUK</Text>
+            {ticket.perks.map((perk) => <View key={perk} style={s.ticketPerkRow}><InterfaceIcon name="check" color="#6d28d9" size={14} /><Text style={s.ticketPerk}>{perk}</Text></View>)}
+            <PrimaryButton title="Lihat event" onPress={() => router.push((event ? `/events/${event.slug || event.id}` : '/explore') as never)} />
+          </View>
+          <Text style={s.ticketDisclaimer}>Kategori, fasilitas, dan harga di atas hanya contoh ilustrasi. Lihat detail event untuk informasi tiket sebenarnya.</Text>
+        </View>
+      </View>
 
-    <View style={s.reviewSection}><Text style={s.darkEyebrow}>CERITA PENONTON</Text><Text style={s.reviewHeading}>Ulasan dari komunitas<Text style={s.reviewHeadingAccent}>.</Text></Text><Text style={s.reviewIntro}>Pengalaman penonton membantu orang lain menemukan acara yang tepat untuk mereka.</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.reviewRail}>{REVIEWS.map((review, index) => <View key={review.category} style={s.reviewCard}><View style={s.reviewCardTop}><View style={s.reviewStars}>{Array.from({ length: 5 }, (_, star) => <InterfaceIcon key={star} name="star" color="#fcd34d" size={13} />)}</View><Text style={s.reviewIndex}>0{index + 1}</Text></View><Text style={s.reviewQuote}>{'“'}{review.quote}{'”'}</Text><View style={s.reviewPerson}><View style={s.reviewAvatar}><Text style={s.reviewInitial}>{String.fromCharCode(65 + index)}</Text></View><View><Text style={s.reviewName}>Penonton Tixora</Text><Text style={s.reviewCategory}>{review.category}</Text></View></View></View>)}</ScrollView></View>
-    <FooterMobile artists={artists} />
-  </ScrollView><Animated.View pointerEvents="box-none" style={[s.landingHeader, { backgroundColor: headerProgress.interpolate({ inputRange: [0, 1], outputRange: ['rgba(242,239,251,0)', 'rgb(242,239,251)'] }), transform: [{ translateY: headerProgress.interpolate({ inputRange: [0, 1], outputRange: [-6, 0] }) }] }]}><TopBar light={headerScrolled} transparent={!headerScrolled} /></Animated.View></SafeAreaView>;
+      <FooterMobile artists={artists} />
+    </Animated.ScrollView>
+    <LandingHeader
+      ref={headerRef}
+      scrollY={scrollY}
+      topInset={topInset}
+      leftInset={insets.left}
+      rightInset={insets.right}
+    />
+  </View>;
 }
 
 function EventCatalog({ events, allEvents, loading, error, query, setQuery, selectedGenre, setSelectedGenre, selectedCity, setSelectedCity, sortBy, setSortBy, authenticated, onRetry }: {
@@ -312,82 +518,91 @@ function EventCatalog({ events, allEvents, loading, error, query, setQuery, sele
     setSortBy('recommended');
   };
 
-  return <SafeAreaView style={s.safeLight} edges={['top']}>
-    <ScrollView style={s.screenLight} contentContainerStyle={[s.catalogPage, s.catalogNavSpacing]} keyboardShouldPersistTaps="handled">
-      <View style={s.catalogIntro}>
-        <Text style={s.eyebrow}>{authenticated ? 'TIXORA MEMBER · JADWAL KONSER' : 'JADWAL LIVE · INDONESIA'}</Text>
-        <Text style={s.catalogTitle}>{authenticated ? <>Pilih konser <Text style={s.catalogTitleAccent}>berikutnya.</Text></> : <>Temukan konser <Text style={s.catalogTitleAccent}>yang ingin kamu kenang.</Text></>}</Text>
-        <Text style={s.bodyMuted}>{authenticated ? 'Cari event, lalu pantau pesanan dan tiketmu dari menu Pesanan.' : 'Jelajahi konser dari berbagai kota, temukan artis favorit, dan pilih pengalaman musik berikutnya.'}</Text>
-        <View style={s.artistIntroActions}>
-          {authenticated ? <>
-            <Pressable onPress={() => router.push('/orders' as never)} style={s.artistScheduleButton}><Text style={s.artistScheduleText}>Pesanan saya</Text><InterfaceIcon name="arrow-right" color="white" size={14} /></Pressable>
-            <Pressable onPress={() => router.push('/tickets' as never)} style={s.catalogSecondaryAction}><Text style={s.catalogSecondaryActionText}>Tiket saya</Text></Pressable>
-          </> : <Pressable onPress={() => router.push('/login?redirect=%2Fexplore' as never)} style={s.artistScheduleButton}><Text style={s.artistScheduleText}>Masuk untuk pesan tiket</Text><InterfaceIcon name="arrow-right" color="white" size={14} /></Pressable>}
+  const { insets, topInset, gutter, maxContentWidth, getColumns, getCardWidth } = useResponsiveLayout();
+  const sortCols = getColumns('options');
+  const sortWidth = getCardWidth(sortCols, 8, Math.max((maxContentWidth ?? 1000) - gutter * 2 - 30, 220));
+  const eventCols = getColumns('compactEvents');
+  const eventCardWidth = getCardWidth(eventCols, 12);
+
+  return <View style={[s.safeLight, { paddingLeft: insets.left, paddingRight: insets.right }]}>
+    <StatusBar style="dark" />
+    <ScrollView style={s.screenLight} contentContainerStyle={[s.catalogPage, { paddingTop: topInset + 72, paddingHorizontal: gutter, alignItems: 'center' }]} keyboardShouldPersistTaps="handled">
+      <View style={[s.responsiveInner, maxContentWidth ? { maxWidth: maxContentWidth } : null]}>
+        <View style={s.catalogIntro}>
+          <Text style={s.eyebrow}>{authenticated ? 'TIXORA MEMBER · JADWAL KONSER' : 'JADWAL LIVE · INDONESIA'}</Text>
+          <Text style={s.catalogTitle}>{authenticated ? <>Pilih konser <Text style={s.catalogTitleAccent}>berikutnya.</Text></> : <>Temukan konser <Text style={s.catalogTitleAccent}>yang ingin kamu kenang.</Text></>}</Text>
+          <Text style={s.bodyMuted}>{authenticated ? 'Cari event, lalu pantau pesanan dan tiketmu dari menu Pesanan.' : 'Jelajahi konser dari berbagai kota, temukan artis favorit, dan pilih pengalaman musik berikutnya.'}</Text>
+          <View style={s.artistIntroActions}>
+            {authenticated ? <>
+              <Pressable accessibilityRole="button" onPress={() => router.push('/orders' as never)} style={s.artistScheduleButton}><Text style={s.artistScheduleText}>Pesanan saya</Text><InterfaceIcon name="arrow-right" color="white" size={14} /></Pressable>
+              <Pressable accessibilityRole="button" onPress={() => router.push('/tickets' as never)} style={s.catalogSecondaryAction}><Text style={s.catalogSecondaryActionText}>Tiket saya</Text></Pressable>
+            </> : <Pressable accessibilityRole="button" onPress={() => router.push('/login?redirect=%2Fexplore' as never)} style={s.artistScheduleButton}><Text style={s.artistScheduleText}>Masuk untuk pesan tiket</Text><InterfaceIcon name="arrow-right" color="white" size={14} /></Pressable>}
+          </View>
         </View>
+        <View style={s.catalogFilters}>
+          <View style={s.catalogFilterHeader}>
+            <View style={s.catalogFilterHeaderText}>
+              <Text style={s.catalogFilterTitle}>Saring pilihanmu</Text>
+              <Text style={s.catalogFilterSubtitle}>Atur kota, genre, dan urutan event.</Text>
+            </View>
+            {hasFilters ? <Pressable accessibilityRole="button" onPress={resetFilters} style={s.resetFiltersButton}><Text style={s.resetFiltersText}>Reset</Text></Pressable> : null}
+          </View>
+          <View style={[s.searchBox, s.catalogSearchBox]}>
+            <SearchGlyph color="#6d28d9" />
+            <TextInput value={query} onChangeText={setQuery} placeholder="Cari konser, artis, kota, atau venue..." placeholderTextColor="#756e87" style={s.searchInput} returnKeyType="search" />
+            {query ? <Pressable accessibilityRole="button" onPress={() => setQuery('')} accessibilityLabel="Hapus pencarian" style={s.searchClearButton}><Text style={s.searchClear}>Hapus</Text></Pressable> : null}
+          </View>
+          <View style={s.filterGroup}>
+            <View style={s.filterGroupHeading}>
+              <View style={s.filterGroupIcon}><InterfaceIcon name="map-pin" color="#6264b5" size={15} /></View>
+              <View><Text style={s.filterGroupLabel}>Kota</Text><Text style={s.filterGroupHint}>Pilih lokasi konser</Text></View>
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.catalogChipRail}>
+              <CatalogFilterChip title="Semua kota" selected={selectedCity === 'all'} onPress={() => setSelectedCity('all')} />
+              {CITIES.map((city) => <CatalogFilterChip key={city} title={city} selected={selectedCity === city} onPress={() => setSelectedCity(selectedCity === city ? 'all' : city)} />)}
+            </ScrollView>
+          </View>
+          <View style={s.filterGroup}>
+            <View style={s.filterGroupHeading}>
+              <View style={s.filterGroupIcon}><InterfaceIcon name="music" color="#6264b5" size={15} /></View>
+              <View><Text style={s.filterGroupLabel}>Genre musik</Text><Text style={s.filterGroupHint}>Pilih suasana favoritmu</Text></View>
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.catalogChipRail}>
+              <CatalogFilterChip title="Semua Genre" selected={selectedGenre === 'all'} onPress={() => setSelectedGenre('all')} />
+              {GENRES.map((genre) => <CatalogFilterChip key={genre.id} title={genre.label} selected={selectedGenre === genre.id} onPress={() => setSelectedGenre(selectedGenre === genre.id ? 'all' : genre.id)} />)}
+            </ScrollView>
+          </View>
+          <View style={s.filterGroup}>
+            <View style={s.filterGroupHeading}>
+              <View style={s.filterGroupIcon}><InterfaceIcon name="sort" color="#6264b5" size={15} /></View>
+              <View><Text style={s.filterGroupLabel}>Urutkan event</Text><Text style={s.filterGroupHint}>Tampilkan yang paling sesuai</Text></View>
+            </View>
+            <View style={s.sortOptionGrid}>
+              {EVENT_SORTS.map((option) => {
+                const selected = sortBy === option.value;
+                return <Pressable key={option.value} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => setSortBy(option.value)} style={[s.sortOption, { width: Math.min(sortWidth, getCardWidth(sortCols, 8)) }, selected && s.sortOptionSelected]}>
+                  <Text style={[s.sortOptionText, selected && s.sortOptionTextSelected]} numberOfLines={1}>{option.label}</Text>
+                  {selected ? <InterfaceIcon name="check" color="#6264b5" size={13} /> : null}
+                </Pressable>;
+              })}
+            </View>
+          </View>
+        </View>
+        {loading ? <LoadingState /> : error ? <ErrorState message={error} onRetry={onRetry} /> : <>
+          <View style={s.catalogResults}>
+            <View style={s.catalogResultCount}><Text style={s.catalogResultCountText}>{visibleEvents.length}</Text></View>
+            <Text style={s.catalogResultCopy}>konser sesuai pencarian dan filter</Text>
+            {lowestPrice !== null ? <Text style={s.catalogLowestPrice}>Mulai {rupiah(lowestPrice)}</Text> : null}
+          </View>
+          <View style={s.catalogEventGrid}>
+            {visibleEvents.map((event) => <LandingEventCard key={event.id} event={event} compact catalog cardWidth={eventCardWidth} />)}
+            {visibleEvents.length === 0 ? <View style={s.mobileEventEmpty}><EmptyState title="Tidak ada konser yang cocok" description="Coba ubah kata kunci, kota, genre, atau urutan untuk melihat konser lain." /></View> : null}
+          </View>
+        </>}
       </View>
-      <View style={s.catalogFilters}>
-        <View style={s.catalogFilterHeader}>
-          <View style={s.catalogFilterHeaderText}>
-            <Text style={s.catalogFilterTitle}>Saring pilihanmu</Text>
-            <Text style={s.catalogFilterSubtitle}>Atur kota, genre, dan urutan event.</Text>
-          </View>
-          {hasFilters ? <Pressable onPress={resetFilters} style={s.resetFiltersButton}><Text style={s.resetFiltersText}>Reset</Text></Pressable> : null}
-        </View>
-        <View style={[s.searchBox, s.catalogSearchBox]}>
-          <SearchGlyph color="#6d28d9" />
-          <TextInput value={query} onChangeText={setQuery} placeholder="Cari konser, artis, kota, atau venue..." placeholderTextColor="#9691a1" style={s.searchInput} returnKeyType="search" />
-          {query ? <Pressable onPress={() => setQuery('')} accessibilityLabel="Hapus pencarian"><Text style={s.searchClear}>Hapus</Text></Pressable> : null}
-        </View>
-        <View style={s.filterGroup}>
-          <View style={s.filterGroupHeading}>
-            <View style={s.filterGroupIcon}><InterfaceIcon name="map-pin" color="#6264b5" size={15} /></View>
-            <View><Text style={s.filterGroupLabel}>Kota</Text><Text style={s.filterGroupHint}>Pilih lokasi konser</Text></View>
-          </View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.catalogChipRail}>
-            <CatalogFilterChip title="Semua kota" selected={selectedCity === 'all'} onPress={() => setSelectedCity('all')} />
-            {CITIES.map((city) => <CatalogFilterChip key={city} title={city} selected={selectedCity === city} onPress={() => setSelectedCity(selectedCity === city ? 'all' : city)} />)}
-          </ScrollView>
-        </View>
-        <View style={s.filterGroup}>
-          <View style={s.filterGroupHeading}>
-            <View style={s.filterGroupIcon}><InterfaceIcon name="music" color="#6264b5" size={15} /></View>
-            <View><Text style={s.filterGroupLabel}>Genre musik</Text><Text style={s.filterGroupHint}>Pilih suasana favoritmu</Text></View>
-          </View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.catalogChipRail}>
-            <CatalogFilterChip title="Semua Genre" selected={selectedGenre === 'all'} onPress={() => setSelectedGenre('all')} />
-            {GENRES.map((genre) => <CatalogFilterChip key={genre.id} title={genre.label} selected={selectedGenre === genre.id} onPress={() => setSelectedGenre(selectedGenre === genre.id ? 'all' : genre.id)} />)}
-          </ScrollView>
-        </View>
-        <View style={s.filterGroup}>
-          <View style={s.filterGroupHeading}>
-            <View style={s.filterGroupIcon}><InterfaceIcon name="sort" color="#6264b5" size={15} /></View>
-            <View><Text style={s.filterGroupLabel}>Urutkan event</Text><Text style={s.filterGroupHint}>Tampilkan yang paling sesuai</Text></View>
-          </View>
-          <View style={s.sortOptionGrid}>
-            {EVENT_SORTS.map((option) => {
-              const selected = sortBy === option.value;
-              return <Pressable key={option.value} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => setSortBy(option.value)} style={[s.sortOption, selected && s.sortOptionSelected]}>
-                <Text style={[s.sortOptionText, selected && s.sortOptionTextSelected]}>{option.label}</Text>
-                {selected ? <InterfaceIcon name="check" color="white" size={13} /> : null}
-              </Pressable>;
-            })}
-          </View>
-        </View>
-      </View>
-      {loading ? <LoadingState /> : error ? <ErrorState message={error} onRetry={onRetry} /> : <>
-        <View style={s.catalogResults}>
-          <View style={s.catalogResultCount}><Text style={s.catalogResultCountText}>{visibleEvents.length}</Text></View>
-          <Text style={s.catalogResultCopy}>konser sesuai pencarian dan filter</Text>
-          {lowestPrice !== null ? <Text style={s.catalogLowestPrice}>Mulai {rupiah(lowestPrice)}</Text> : null}
-        </View>
-        <View style={s.catalogEventGrid}>
-          {visibleEvents.map((event) => <LandingEventCard key={event.id} event={event} compact catalog />)}
-          {visibleEvents.length === 0 ? <View style={s.mobileEventEmpty}><EmptyState title="Tidak ada konser yang cocok" description="Coba ubah kata kunci, kota, genre, atau urutan untuk melihat konser lain." /></View> : null}
-        </View>
-      </>}
     </ScrollView>
-    <View pointerEvents="box-none" style={s.catalogNavbar}><TopBar light /></View>
-  </SafeAreaView>;
+    <View pointerEvents="box-none" style={[s.catalogNavbar, { paddingTop: topInset, paddingLeft: insets.left, paddingRight: insets.right }]}><TopBar light /></View>
+  </View>;
 }
 
 function ArtistCatalog({ artists, loading, query, setQuery, error, authenticated, onRetry }: { artists: Artist[]; loading: boolean; query: string; setQuery: (value: string) => void; error: string; authenticated: boolean; onRetry: () => void }) {
@@ -411,98 +626,161 @@ function ArtistCatalog({ artists, loading, query, setQuery, error, authenticated
     setSortBy('popular');
   };
 
-  return <SafeAreaView style={s.safeLight} edges={['top']}>
-    <ScrollView style={s.screenLight} contentContainerStyle={[s.catalogPage, s.catalogNavSpacing]} keyboardShouldPersistTaps="handled">
-      <View style={s.artistIntro}>
-        <Text style={s.eyebrow}>{authenticated ? 'TIXORA MEMBER · ARTIS & MUSISI' : 'ARTIS & MUSISI'}</Text>
-        <Text style={s.artistIntroTitle}>{authenticated ? <>Kenali artis yang mengisi <Text style={s.catalogTitleAccent}>konser berikutnya.</Text></> : <>Temukan suara baru dan kenali <Text style={s.catalogTitleAccent}>musisi favoritmu.</Text></>}</Text>
-        <Text style={s.bodyMuted}>{authenticated ? 'Jelajahi profil dan genre, lalu temukan jadwal konser dari artis pilihanmu.' : 'Jelajahi profil, genre, dan perjalanan para musisi. Temukan artis yang cocok dengan seleramu.'}</Text>
-        <View style={s.artistStats}>
-          <View style={s.artistStat}><InterfaceIcon name="music" color="#6264b5" size={14} /><Text style={s.artistStatText}><Text style={s.artistStatValue}>{artists.length || '24+'}</Text> artis pilihan</Text></View>
-          <View style={s.artistStat}><InterfaceIcon name="star" color="#6264b5" size={14} /><Text style={s.artistStatText}><Text style={s.artistStatValue}>{genreCount || '6+'}</Text> genre musik</Text></View>
+  const { insets, topInset, gutter, innerWidth, maxContentWidth, getColumns, getCardWidth } = useResponsiveLayout();
+  const sortCols = getColumns('options');
+  const sortWidth = getCardWidth(sortCols, 8, Math.max(innerWidth - 30, 220));
+  const artistCols = getColumns('artists');
+  const artistWidth = getCardWidth(artistCols, 12);
+
+  return <View style={[s.safeLight, { paddingLeft: insets.left, paddingRight: insets.right }]}>
+    <StatusBar style="dark" />
+    <ScrollView style={s.screenLight} contentContainerStyle={[s.catalogPage, { paddingTop: topInset + 72, paddingHorizontal: gutter, alignItems: 'center' }]} keyboardShouldPersistTaps="handled">
+      <View style={[s.responsiveInner, maxContentWidth ? { maxWidth: maxContentWidth } : null]}>
+        <View style={s.artistIntro}>
+          <Text style={s.eyebrow}>{authenticated ? 'TIXORA MEMBER · ARTIS & MUSISI' : 'ARTIS & MUSISI'}</Text>
+          <Text style={s.artistIntroTitle}>{authenticated ? <>Kenali artis yang mengisi <Text style={s.catalogTitleAccent}>konser berikutnya.</Text></> : <>Temukan suara baru dan kenali <Text style={s.catalogTitleAccent}>musisi favoritmu.</Text></>}</Text>
+          <Text style={s.bodyMuted}>{authenticated ? 'Jelajahi profil dan genre, lalu temukan jadwal konser dari artis pilihanmu.' : 'Jelajahi profil, genre, dan perjalanan para musisi. Temukan artis yang cocok dengan seleramu.'}</Text>
+          {!loading && artists.length > 0 ? <View style={s.artistStats}>
+            <View style={s.artistStat}><InterfaceIcon name="music" color="#6264b5" size={14} /><Text style={s.artistStatText}><Text style={s.artistStatValue}>{artists.length}</Text> artis terdaftar</Text></View>
+            <View style={s.artistStat}><InterfaceIcon name="star" color="#6264b5" size={14} /><Text style={s.artistStatText}><Text style={s.artistStatValue}>{genreCount}</Text> genre musik</Text></View>
+          </View> : null}
+          <View style={s.artistIntroActions}>
+            <Pressable accessibilityRole="button" onPress={() => router.push('/explore' as never)} style={s.artistScheduleButton}><Text style={s.artistScheduleText}>Lihat jadwal konser</Text><InterfaceIcon name="arrow-right" color="white" size={14} /></Pressable>
+            {authenticated ? <Pressable accessibilityRole="button" onPress={() => router.push('/orders' as never)} style={s.catalogSecondaryAction}><Text style={s.catalogSecondaryActionText}>Pesanan saya</Text></Pressable> : <Pressable accessibilityRole="button" onPress={() => router.push('/login?redirect=%2Fartists' as never)} style={s.catalogSecondaryAction}><Text style={s.catalogSecondaryActionText}>Masuk</Text></Pressable>}
+          </View>
         </View>
-        <View style={s.artistIntroActions}>
-          <Pressable onPress={() => router.push('/explore' as never)} style={s.artistScheduleButton}><Text style={s.artistScheduleText}>Lihat jadwal konser</Text><InterfaceIcon name="arrow-right" color="white" size={14} /></Pressable>
-          {authenticated ? <Pressable onPress={() => router.push('/orders' as never)} style={s.catalogSecondaryAction}><Text style={s.catalogSecondaryActionText}>Pesanan saya</Text></Pressable> : <Pressable onPress={() => router.push('/login?redirect=%2Fartists' as never)} style={s.catalogSecondaryAction}><Text style={s.catalogSecondaryActionText}>Masuk</Text></Pressable>}
+        <View style={s.artistFilters}>
+          <View style={s.artistFilterHeader}>
+            <View style={s.catalogFilterHeaderText}><Text style={s.catalogFilterTitle}>Jelajahi musisi</Text><Text style={s.catalogFilterSubtitle}>Cari, pilih genre, dan urutkan artis.</Text></View>
+            {hasFilters ? <Pressable accessibilityRole="button" onPress={resetFilters} style={s.resetFiltersButton}><Text style={s.resetFiltersText}>Reset</Text></Pressable> : null}
+          </View>
+          <View style={[s.searchBox, s.catalogSearchBox]}>
+            <SearchGlyph color="#6d28d9" />
+            <TextInput value={query} onChangeText={setQuery} placeholder="Cari nama artis, genre, atau asal..." placeholderTextColor="#756e87" style={s.searchInput} returnKeyType="search" />
+            {query ? <Pressable accessibilityRole="button" onPress={() => setQuery('')} accessibilityLabel="Hapus pencarian" style={s.searchClearButton}><Text style={s.searchClear}>Hapus</Text></Pressable> : null}
+          </View>
+          <View style={s.filterGroup}>
+            <View style={s.filterGroupHeading}>
+              <View style={s.filterGroupIcon}><InterfaceIcon name="music" color="#6264b5" size={15} /></View>
+              <View><Text style={s.filterGroupLabel}>Genre musik</Text><Text style={s.filterGroupHint}>Pilih kategori favoritmu</Text></View>
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.catalogChipRail}>
+              {ARTIST_GENRES.map((genre) => <CatalogFilterChip key={genre.id} title={genre.label} selected={selectedGenre === genre.id} onPress={() => setSelectedGenre(genre.id)} />)}
+            </ScrollView>
+          </View>
+          <View style={s.filterGroup}>
+            <View style={s.filterGroupHeading}>
+              <View style={s.filterGroupIcon}><InterfaceIcon name="sort" color="#6264b5" size={15} /></View>
+              <View><Text style={s.filterGroupLabel}>Urutkan artis</Text><Text style={s.filterGroupHint}>Pilih urutan tampilan</Text></View>
+            </View>
+            <View style={s.sortOptionGrid}>
+              {ARTIST_SORTS.map((option) => {
+                const selected = sortBy === option.value;
+                return <Pressable key={option.value} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => setSortBy(option.value)} style={[s.sortOption, { width: sortWidth }, selected && s.sortOptionSelected]}>
+                  <Text style={[s.sortOptionText, selected && s.sortOptionTextSelected]} numberOfLines={1}>{option.label}</Text>
+                  {selected ? <InterfaceIcon name="check" color="#6264b5" size={13} /> : null}
+                </Pressable>;
+              })}
+            </View>
+          </View>
         </View>
+        {loading ? <LoadingState /> : error ? <ErrorState message={error} onRetry={onRetry} /> : <>
+          <View style={s.catalogResults}>
+            <View style={s.catalogResultCount}><Text style={s.catalogResultCountText}>{filtered.length}</Text></View>
+            <Text style={s.catalogResultCopy}>artis sesuai pencarian dan filter</Text>
+          </View>
+          <View style={s.artistGrid}>
+            {filtered.map((artist) => <ArtistTile key={artist.id} artist={artist} grid cardWidth={artistWidth} />)}
+            {filtered.length === 0 ? <View style={s.mobileEventEmpty}><EmptyState title="Artis tidak ditemukan" description="Coba ubah kata kunci atau genre, atau reset filter untuk melihat semua artis." /></View> : null}
+          </View>
+        </>}
       </View>
-      <View style={s.artistFilters}>
-        <View style={s.artistFilterHeader}>
-          <View><Text style={s.catalogFilterTitle}>Jelajahi musisi</Text><Text style={s.catalogFilterSubtitle}>Cari, pilih genre, dan urutkan artis.</Text></View>
-          {hasFilters ? <Pressable onPress={resetFilters} style={s.resetFiltersButton}><Text style={s.resetFiltersText}>Reset</Text></Pressable> : null}
-        </View>
-        <View style={[s.searchBox, s.catalogSearchBox]}>
-          <SearchGlyph color="#6d28d9" />
-          <TextInput value={query} onChangeText={setQuery} placeholder="Cari nama artis, genre, atau asal..." placeholderTextColor="#9691a1" style={s.searchInput} returnKeyType="search" />
-          {query ? <Pressable onPress={() => setQuery('')} accessibilityLabel="Hapus pencarian"><Text style={s.searchClear}>Hapus</Text></Pressable> : null}
-        </View>
-        <View style={s.filterGroup}>
-          <View style={s.filterGroupHeading}>
-            <View style={s.filterGroupIcon}><InterfaceIcon name="music" color="#6264b5" size={15} /></View>
-            <View><Text style={s.filterGroupLabel}>Genre musik</Text><Text style={s.filterGroupHint}>Pilih kategori favoritmu</Text></View>
-          </View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.catalogChipRail}>
-            {ARTIST_GENRES.map((genre) => <CatalogFilterChip key={genre.id} title={genre.label} selected={selectedGenre === genre.id} onPress={() => setSelectedGenre(genre.id)} />)}
-          </ScrollView>
-        </View>
-        <View style={s.filterGroup}>
-          <View style={s.filterGroupHeading}>
-            <View style={s.filterGroupIcon}><InterfaceIcon name="sort" color="#6264b5" size={15} /></View>
-            <View><Text style={s.filterGroupLabel}>Urutkan artis</Text><Text style={s.filterGroupHint}>Pilih urutan tampilan</Text></View>
-          </View>
-          <View style={s.sortOptionGrid}>
-            {ARTIST_SORTS.map((option) => {
-              const selected = sortBy === option.value;
-              return <Pressable key={option.value} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => setSortBy(option.value)} style={[s.sortOption, selected && s.sortOptionSelected]}>
-                <Text style={[s.sortOptionText, selected && s.sortOptionTextSelected]}>{option.label}</Text>
-                {selected ? <InterfaceIcon name="check" color="#6264b5" size={13} /> : null}
-              </Pressable>;
-            })}
-          </View>
-        </View>
-      </View>
-      {loading ? <LoadingState /> : error ? <ErrorState message={error} onRetry={onRetry} /> : <>
-        <View style={s.catalogResults}>
-          <View style={s.catalogResultCount}><Text style={s.catalogResultCountText}>{filtered.length}</Text></View>
-          <Text style={s.catalogResultCopy}>artis sesuai pencarian dan filter</Text>
-        </View>
-        <View style={s.artistGrid}>
-          {filtered.map((artist) => <ArtistTile key={artist.id} artist={artist} grid />)}
-          {filtered.length === 0 ? <View style={s.mobileEventEmpty}><EmptyState title="Artis tidak ditemukan" description="Coba ubah kata kunci atau genre, atau reset filter untuk melihat semua artis." /></View> : null}
-        </View>
-      </>}
     </ScrollView>
-    <View pointerEvents="box-none" style={s.catalogNavbar}><TopBar light /></View>
-  </SafeAreaView>;
+    <View pointerEvents="box-none" style={[s.catalogNavbar, { paddingTop: topInset, paddingLeft: insets.left, paddingRight: insets.right }]}><TopBar light /></View>
+  </View>;
 }
 
 function ConcertDetail({ item, isEvent, loading }: { item: ConcertEvent | Artist | null; isEvent: boolean; loading: boolean }) {
-  if (loading) return <SafeAreaView style={s.safeLight} edges={['top']}><View style={s.loadingScreen}><ActivityIndicator color={C.purple} /><Text style={s.bodyMuted}>Memuat detail...</Text></View></SafeAreaView>;
-  if (!item) return <SafeAreaView style={s.safeLight} edges={['top']}><View style={s.catalogPage}><TopBar light /><EmptyState title="Data tidak ditemukan" /></View></SafeAreaView>;
+  const { insets, topInset, bottomInset, gutter, isNarrow, isTablet, isDesktop, maxContentWidth } = useResponsiveLayout();
+  const posterHeight = isTablet || isDesktop ? 340 : isNarrow ? 200 : 250;
+
+  if (loading) return <View style={[s.safeLight, { paddingTop: topInset, paddingBottom: bottomInset, paddingLeft: insets.left, paddingRight: insets.right }]}>
+    <StatusBar style="dark" />
+    <View style={s.loadingScreen}><ActivityIndicator color={C.purple} /><Text style={s.bodyMuted}>Memuat detail...</Text></View>
+  </View>;
+  if (!item) return <View style={[s.safeLight, { paddingLeft: insets.left, paddingRight: insets.right }]}>
+    <StatusBar style="dark" />
+    <View style={[s.catalogPage, { paddingTop: topInset + 72, paddingHorizontal: gutter }]}><EmptyState title="Data tidak ditemukan" /></View>
+    <View pointerEvents="box-none" style={[s.catalogNavbar, { paddingTop: topInset, paddingLeft: insets.left, paddingRight: insets.right }]}><TopBar light /></View>
+  </View>;
   const event = item as ConcertEvent;
   const artist = item as Artist;
   const image = mediaUrl(isEvent ? event.poster : artist.photo);
-  return <SafeAreaView style={s.safeLight} edges={['top']}><ScrollView style={s.screenLight} contentContainerStyle={s.detailPage}><TopBar light /><Pressable onPress={goBackOrHome}><View style={s.backRow}><InterfaceIcon name="chevron-left" color="#6d28d9" size={16} /><Text style={s.backText}>Kembali</Text></View></Pressable>{image ? <Image source={{ uri: image }} style={s.detailPoster} contentFit="cover" /> : null}<Text style={s.eyebrow}>{isEvent ? event.genre || 'KONSER PILIHAN' : artist.genre || 'ARTIS'}</Text><Text style={s.detailTitle}>{isEvent ? event.title : artist.name}</Text><Text style={s.detailDescription}>{item.description || 'Info selengkapnya segera hadir.'}</Text>{isEvent ? <><View style={s.detailInfo}><Text style={s.detailInfoText}>{dateLabel(event.event_date)}{timeLabel(event.start_time || event.event_date) ? `  ${timeLabel(event.start_time || event.event_date)} WIB` : ''}</Text><Text style={s.detailInfoText}>{event.venue ? `${event.venue}, ` : ''}{event.location || 'Lokasi menyusul'}</Text><Text style={s.detailInfoText}>{event.status === 'closed' ? 'Penjualan tiket ditutup' : `${event.total_remaining ?? '-'} tiket tersedia`}</Text></View><Text style={s.sectionHeading}>Kategori tiket</Text>{event.ticket_categories?.map((ticket) => <View key={ticket.id} style={s.detailTicket}><View><Text style={s.detailTicketName}>{ticket.category_name}</Text><Text style={s.bodyMuted}>{ticket.remaining ?? '-'} tiket tersisa</Text></View><Text style={s.detailTicketPrice}>{rupiah(ticket.price)}</Text></View>)}<PrimaryButton title={event.status === 'closed' ? 'Penjualan ditutup' : 'Pesan tiket'} disabled={event.status === 'closed'} onPress={() => openTicketFlow(`/checkout?eventId=${event.id}`)} /></> : <><Text style={s.sectionHeading}>Jadwal konser</Text>{artist.events?.map((concert) => <LandingEventCard key={concert.id} event={concert} />)}</>}</ScrollView></SafeAreaView>;
+  return <View style={[s.safeLight, { paddingLeft: insets.left, paddingRight: insets.right }]}>
+    <StatusBar style="dark" />
+    <ScrollView style={s.screenLight} contentContainerStyle={[s.detailPage, { paddingTop: topInset + 72, paddingBottom: Math.max(bottomInset, 24) + 16, paddingHorizontal: gutter, alignItems: 'center' }]}>
+      <View style={[s.responsiveInner, maxContentWidth ? { maxWidth: maxContentWidth } : null]}>
+        <Pressable accessibilityRole="button" onPress={goBackOrHome} style={s.backButtonTouch}>
+          <View style={s.backRow}><InterfaceIcon name="chevron-left" color="#6d28d9" size={16} /><Text style={s.backText}>Kembali</Text></View>
+        </Pressable>
+        {image ? <Image source={{ uri: image }} style={[s.detailPoster, { height: posterHeight }]} contentFit="cover" /> : null}
+        <Text style={s.eyebrow}>{isEvent ? event.genre || 'KONSER PILIHAN' : artist.genre || 'ARTIS'}</Text>
+        <Text style={s.detailTitle}>{isEvent ? event.title : artist.name}</Text>
+        <Text style={s.detailDescription}>{item.description || 'Info selengkapnya segera hadir.'}</Text>
+        {isEvent ? <>
+          <View style={s.detailInfo}>
+            <Text style={s.detailInfoText}>{dateLabel(event.event_date)}{timeLabel(event.start_time || event.event_date) ? `  ${timeLabel(event.start_time || event.event_date)} WIB` : ''}</Text>
+            <Text style={s.detailInfoText}>{event.venue ? `${event.venue}, ` : ''}{event.location || 'Lokasi menyusul'}</Text>
+            <Text style={s.detailInfoText}>{event.status === 'closed' ? 'Penjualan tiket ditutup' : `${event.total_remaining ?? '-'} tiket tersedia`}</Text>
+          </View>
+          <Text style={s.sectionHeading}>Kategori tiket</Text>
+          {event.ticket_categories?.map((ticket) => (
+            <View key={ticket.id} style={s.detailTicket}>
+              <View style={{ flex: 1 }}>
+                <Text style={s.detailTicketName}>{ticket.category_name}</Text>
+                <Text style={s.bodyMuted}>{ticket.remaining ?? '-'} tiket tersisa</Text>
+              </View>
+              <Text style={s.detailTicketPrice}>{rupiah(ticket.price)}</Text>
+            </View>
+          ))}
+          <PrimaryButton title={event.status === 'closed' ? 'Penjualan ditutup' : 'Pesan tiket'} disabled={event.status === 'closed'} onPress={() => openTicketFlow(`/checkout?eventId=${event.id}`)} />
+        </> : <>
+          <Text style={s.sectionHeading}>Jadwal konser</Text>
+          {artist.events?.length ? artist.events.map((concert) => <LandingEventCard key={concert.id} event={concert} />) : <EmptyState title="Belum ada jadwal konser" description="Jadwal konser untuk artis ini akan tampil di sini." />}
+        </>}
+      </View>
+    </ScrollView>
+    <View pointerEvents="box-none" style={[s.catalogNavbar, { paddingTop: topInset, paddingLeft: insets.left, paddingRight: insets.right }]}><TopBar light /></View>
+  </View>;
 }
 
 function TopBar({ light = false, transparent = false }: { light?: boolean; transparent?: boolean }) {
   const authenticated = useSyncExternalStore(subscribeAuth, isAuthenticated, () => false);
-  return <View style={[s.topBar, light && s.topBarLight, transparent && s.topBarTransparent]}><Pressable onPress={() => router.replace('/' as never)} accessibilityLabel="Tixora beranda"><Image source={logo} style={s.logo} contentFit="contain" /></Pressable><View style={s.topActions}>{authenticated ? <Pressable accessibilityRole="button" accessibilityLabel="Profil" style={[s.topIconButton, light && s.topIconLight]} onPress={() => router.push('/profile' as never)}><InterfaceIcon name="user" color="#171329" size={19} /></Pressable> : <>
-    <Pressable style={[s.authButton, transparent && !light && s.authButtonOnHero, light && s.authButtonLight]} onPress={() => router.push('/login' as never)}><Text style={[s.authButtonText, transparent && !light && s.authButtonTextOnHero, light && s.authButtonTextLight]}>Masuk</Text></Pressable>
-    <Pressable style={s.authButtonPrimary} onPress={() => router.push('/register' as never)}><Text style={s.authButtonPrimaryText}>Daftar</Text></Pressable>
-  </>}</View></View>;
+  const { gutter, isNarrow, maxContentWidth } = useResponsiveLayout();
+  return <View style={[s.topBar, light && s.topBarLight, transparent && s.topBarTransparent, { paddingHorizontal: gutter }]}>
+    <View style={[s.topBarInner, maxContentWidth ? { maxWidth: maxContentWidth } : null]}>
+      <Pressable accessibilityRole="button" onPress={() => router.replace('/' as never)} accessibilityLabel="Tixora beranda" style={s.logoButton}>
+        <Image source={logo} style={[s.logo, isNarrow && s.logoNarrow]} contentFit="contain" />
+      </Pressable>
+      <View style={s.topActions}>{authenticated ? <Pressable accessibilityRole="button" accessibilityLabel="Profil" style={[s.topIconButton, light && s.topIconLight]} onPress={() => router.push('/profile' as never)}><InterfaceIcon name="user" color="#171329" size={19} /></Pressable> : <>
+        <Pressable accessibilityRole="button" style={[s.authButton, isNarrow && s.authButtonNarrow, transparent && !light && s.authButtonOnHero, light && s.authButtonLight]} onPress={() => router.push('/login' as never)}><Text style={[s.authButtonText, transparent && !light && s.authButtonTextOnHero, light && s.authButtonTextLight]}>Masuk</Text></Pressable>
+        <Pressable accessibilityRole="button" style={[s.authButtonPrimary, isNarrow && s.authButtonNarrow]} onPress={() => router.push('/register' as never)}><Text style={s.authButtonPrimaryText}>Daftar</Text></Pressable>
+      </>}</View>
+    </View>
+  </View>;
 }
 
 function SearchGlyph({ color }: { color: string }) { return <View style={s.searchIcon}><View style={[s.searchLens, { borderColor: color }]} /><View style={[s.searchHandle, { backgroundColor: color }]} /></View>; }
 
-function LandingEventCard({ event, compact = false, catalog = false, featured = false }: { event: ConcertEvent; compact?: boolean; catalog?: boolean; featured?: boolean }) {
+function LandingEventCard({ event, compact = false, catalog = false, featured = false, cardWidth }: { event: ConcertEvent; compact?: boolean; catalog?: boolean; featured?: boolean; cardWidth?: number }) {
   const poster = mediaUrl(event.poster);
   const artistNames = event.artist_names?.join(', ') || event.artists_list?.map((artist) => artist.name).join(', ') || 'Live music';
   const prices = event.ticket_categories?.map((ticket) => ticket.price) || [];
   const lowestPrice = prices.length ? Math.min(...prices) : event.min_price;
   const ticketCategories = event.ticket_categories || [];
   return <Pressable
-    style={[s.eventCard, compact && s.eventCardCompact, catalog && compactCardCatalogStyles.card, featured && s.landingFeatureCard]}
+    accessibilityRole="button"
+    style={[s.eventCard, compact && s.eventCardCompact, catalog && compactCardCatalogStyles.card, featured && s.landingFeatureCard, cardWidth ? { width: cardWidth } : null]}
     onPress={() => router.push(`/events/${event.slug || event.id}` as never)}
   >
     <View style={[s.eventPosterWrap, compact && s.eventPosterWrapCompact, catalog && compactCardCatalogStyles.poster, featured && s.landingFeaturePoster, !compact && s.eventPosterCatalog]}>
@@ -555,10 +833,10 @@ function LandingEventCard({ event, compact = false, catalog = false, featured = 
   </Pressable>;
 }
 
-function ArtistTile({ artist, grid = false }: { artist: Artist; grid?: boolean }) {
+function ArtistTile({ artist, grid = false, cardWidth }: { artist: Artist; grid?: boolean; cardWidth?: number }) {
   const photo = mediaUrl(artist.photo);
   const concertCount = artist.upcomingEventsCount ?? artist.events?.length ?? 0;
-  return <Pressable accessibilityRole="button" style={[s.artistTile, grid && s.artistTileGrid]} onPress={() => router.push(`/artists/${artist.slug || artist.id}` as never)}>
+  return <Pressable accessibilityRole="button" style={[s.artistTile, grid && s.artistTileGrid, cardWidth ? { width: cardWidth } : null]} onPress={() => router.push(`/artists/${artist.slug || artist.id}` as never)}>
     <View style={s.artistAvatarWrap}>
       {photo ? <Image source={{ uri: photo }} style={s.artistPhoto} contentFit="cover" transition={180} /> : <View style={[s.artistPhoto, s.artistPhotoFallback]}><Text style={s.artistInitial}>{artist.name.slice(0, 1)}</Text></View>}
     </View>
@@ -567,8 +845,8 @@ function ArtistTile({ artist, grid = false }: { artist: Artist; grid?: boolean }
     <Text style={s.artistDescription} numberOfLines={2}>{artist.description || 'Kenali profil dan temukan jadwal panggung berikutnya.'}</Text>
     <View style={s.artistCardStats}>
       <View style={s.artistCardStat}>
-        <Text style={s.artistCardStatLabel}>PENDENGAR</Text>
-        <Text style={s.artistCardStatValue} numberOfLines={1}>{artist.monthlyListeners || '10M+'}</Text>
+        <Text style={s.artistCardStatLabel}>ASAL</Text>
+        <Text style={s.artistCardStatValue} numberOfLines={1}>{artist.monthlyListeners || artist.country || '-'}</Text>
       </View>
       <View style={s.artistCardStatDivider} />
       <View style={s.artistCardStat}>
@@ -581,7 +859,7 @@ function ArtistTile({ artist, grid = false }: { artist: Artist; grid?: boolean }
 }
 
 function SectionHeader({ eyebrow, title, description }: { eyebrow: string; title: string; description: string }) { return <View style={s.sectionHeader}><View style={{ flex: 1 }}><Text style={s.eyebrow}>{eyebrow}</Text><Text style={s.sectionHeading}>{title}</Text><Text style={s.bodyMuted}>{description}</Text></View></View>; }
-function PrimaryButton({ title, onPress, disabled = false }: { title: string; onPress: () => void; disabled?: boolean }) { return <Pressable disabled={disabled} onPress={onPress} style={[s.primaryButton, disabled && s.primaryDisabled]}><Text style={s.primaryText}>{title}</Text><InterfaceIcon name="arrow-right" color="#100d20" size={17} /></Pressable>; }
+function PrimaryButton({ title, onPress, disabled = false }: { title: string; onPress: () => void; disabled?: boolean }) { return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={[s.primaryButton, disabled && s.primaryDisabled]}><Text style={s.primaryText}>{title}</Text><InterfaceIcon name="arrow-right" color="#100d20" size={17} /></Pressable>; }
 type InterfaceIconName = 'arrow-right' | 'arrow-down' | 'chevron-right' | 'chevron-left' | 'music' | 'star' | 'check' | 'map-pin' | 'sort' | 'user';
 function InterfaceIcon({ name, color, size = 16 }: { name: InterfaceIconName; color: string; size?: number }) {
   const paths: Record<InterfaceIconName, string> = {
@@ -596,7 +874,6 @@ function InterfaceIcon({ name, color, size = 16 }: { name: InterfaceIconName; co
   };
   return <Svg width={size} height={size} viewBox="0 0 24 24"><Path d={paths[name]} fill={name === 'star' ? color : 'none'} stroke={color} strokeWidth={name === 'star' ? 1 : 2} strokeLinecap="round" strokeLinejoin="round" /></Svg>;
 }
-function FilterChip({ title, selected, onPress }: { title: string; selected: boolean; onPress: () => void }) { return <Pressable onPress={onPress} style={[s.filterChip, selected && s.filterSelected]}><Text style={[s.filterText, selected && s.filterTextSelected]}>{title}</Text></Pressable>; }
 function CatalogFilterChip({ title, selected, onPress }: { title: string; selected: boolean; onPress: () => void }) {
   return <Pressable accessibilityRole="button" accessibilityState={{ selected }} onPress={onPress} style={[s.catalogFilterChip, selected && s.catalogFilterChipSelected]}>
     <Text style={[s.catalogFilterChipText, selected && s.catalogFilterChipTextSelected]}>{title}</Text>
@@ -604,7 +881,7 @@ function CatalogFilterChip({ title, selected, onPress }: { title: string; select
   </Pressable>;
 }
 function LoadingState() { return <View style={s.loadingBox}><ActivityIndicator color={C.purple} /><Text style={s.bodyMuted}>Memuat katalog konser...</Text></View>; }
-function ErrorState({ message, onRetry }: { message: string; onRetry: () => void }) { return <View style={s.emptyBox}><Text style={s.emptyTitle}>Katalog belum tersedia</Text><Text style={s.bodyMuted}>{message}</Text><Pressable style={s.retryButton} onPress={onRetry}><Text style={s.retryText}>Coba lagi</Text></Pressable></View>; }
+function ErrorState({ message, onRetry }: { message: string; onRetry: () => void }) { return <View style={s.emptyBox}><Text style={s.emptyTitle}>Katalog belum tersedia</Text><Text style={s.bodyMuted}>{message}</Text><Pressable accessibilityRole="button" style={s.retryButton} onPress={onRetry}><Text style={s.retryText}>Coba lagi</Text></Pressable></View>; }
 function EmptyState({ title = 'Konser belum ditemukan', description = 'Coba kata kunci atau genre yang berbeda.' }: { title?: string; description?: string }) { return <View style={s.emptyBox}><Text style={s.emptyTitle}>{title}</Text><Text style={s.bodyMuted}>{description}</Text></View>; }
 function StageIllustration({ selectedTicket, onSelect }: { selectedTicket: string; onSelect: (name: string) => void }) {
   const selectedZone = TICKETS.findIndex((ticket) => ticket.name === selectedTicket);
@@ -649,14 +926,58 @@ function StageIllustration({ selectedTicket, onSelect }: { selectedTicket: strin
 }
 
 function FooterMobile({ artists = [] }: { artists?: Artist[] }) {
-  return <View style={s.footer}>
-    {artists.length ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.footerArtistRail}>{artists.map((artist) => <Text key={artist.id} style={s.footerArtistName}>{artist.name}</Text>)}</ScrollView> : null}
-    <View style={s.footerMain}><View style={s.footerBrandColumn}><Image source={logo} style={s.footerLogo} contentFit="contain" /><Text style={s.footerCopy}>Platform tiket konser resmi masa depan dengan barcode dinamis, visualisasi panggung interaktif, dan proteksi refund.</Text><View style={s.footerSocials}>{['Instagram', 'TikTok', 'Telegram', 'YouTube'].map((item) => <View key={item} style={s.footerSocial}><Text style={s.footerSocialText}>{item}</Text></View>)}</View></View>
-      <View style={s.footerLinkColumns}><View style={s.footerColumn}><Text style={s.footerHeading}>DISCOVER</Text>{[['Jadwal konser', '/explore'], ['Artis & band', '/artists'], ['Konser terdekat', '/']].map(([label, href]) => <Pressable key={href} onPress={() => router.push(href as never)}><Text style={s.footerLink}>{label}</Text></Pressable>)}</View>
-      <View style={s.footerColumn}><Text style={s.footerHeading}>ACCOUNT</Text>{[['Masuk', '/login'], ['Buat akun', '/register'], ['Pesanan saya', '/orders'], ['Tiket digital', '/tickets']].map(([label, href]) => <Pressable key={href} onPress={() => router.push(href as never)}><Text style={s.footerLink}>{label}</Text></Pressable>)}</View></View>
-      <View style={s.footerColumn}><Text style={s.footerHeading}>LAYANAN PELANGGAN</Text><Text style={s.footerCopy}>WhatsApp: +62 811-9876-5432</Text><Text style={s.footerCopy}>tixora.co.id</Text><Text style={s.footerCopy}>Senayan City Tower, Lt. 18, Jakarta</Text><Text style={[s.footerHeading, s.paymentHeading]}>METODE PEMBAYARAN</Text><View style={s.paymentMethods}>{['QRIS', 'BCA VA', 'Mandiri VA', 'BNI VA', 'GoPay', 'OVO', 'Visa', 'Mastercard'].map((item) => <Text key={item} style={s.paymentMethod}>{item}</Text>)}</View></View></View>
-    <View style={s.footerTrust}><Text style={s.footerCopy}>SSL 256-Bit Encrypted</Text><Text style={s.footerCopy}>PCI-DSS Level 1 Compliant</Text><Text style={s.footerCopy}>100% Verified Promotor Tickets</Text></View>
-    <View style={s.footerBottom}><Text style={[s.footerCopy, s.footerCopyright]}>{'\u00A9'} 2026 Tixora. Seluruh hak cipta dilindungi.</Text><View style={s.footerBottomLinks}><Pressable onPress={() => router.push('/privacy' as never)}><Text style={[s.footerCopy, s.footerLegal]}>Kebijakan Privasi</Text></Pressable><Pressable onPress={() => router.push('/terms' as never)}><Text style={[s.footerCopy, s.footerLegal]}>Syarat & Ketentuan</Text></Pressable></View></View>
+  const { gutter, isNarrow, isTablet, isDesktop, maxContentWidth } = useResponsiveLayout();
+  const isWide = isTablet || isDesktop;
+
+  return <View style={[s.footer, { paddingHorizontal: gutter, alignItems: 'center' }]}>
+    <View style={[s.responsiveInner, maxContentWidth ? { maxWidth: maxContentWidth } : null, { gap: 22 }]}>
+      {artists.length ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.footerArtistRail}>{artists.map((artist) => <Text key={artist.id} style={s.footerArtistName}>{artist.name}</Text>)}</ScrollView> : null}
+      <View style={[s.footerMain, isWide && s.footerMainWide]}>
+        <View style={[s.footerBrandColumn, isWide && s.footerBrandColumnWide]}>
+          <Image source={logo} style={s.footerLogo} contentFit="contain" />
+          <Text style={s.footerCopy}>Platform pemesanan tiket konser dengan e-ticket digital, pilihan kategori tiket, dan jadwal lineup artis.</Text>
+        </View>
+        <View style={[s.footerLinkColumns, isNarrow && s.footerLinkColumnsNarrow]}>
+          <View style={s.footerColumn}>
+            <Text style={s.footerHeading}>DISCOVER</Text>
+            {[['Jadwal konser', '/explore'], ['Artis & band', '/artists'], ['Konser terdekat', '/']].map(([label, href]) => (
+              <Pressable key={href} accessibilityRole="link" onPress={() => router.push(href as never)} style={s.footerLinkButton}>
+                <Text style={s.footerLink}>{label}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <View style={s.footerColumn}>
+            <Text style={s.footerHeading}>ACCOUNT</Text>
+            {[['Masuk', '/login'], ['Buat akun', '/register'], ['Pesanan saya', '/orders'], ['Tiket digital', '/tickets']].map(([label, href]) => (
+              <Pressable key={href} accessibilityRole="link" onPress={() => router.push(href as never)} style={s.footerLinkButton}>
+                <Text style={s.footerLink}>{label}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+        <View style={s.footerColumn}>
+          <Text style={s.footerHeading}>KONTAK & PEMBAYARAN</Text>
+          <Text style={s.footerCopy}>tixora.co.id</Text>
+          <Text style={s.footerCopy}>Jakarta, Indonesia</Text>
+          <Text style={[s.footerHeading, s.paymentHeading]}>METODE PEMBAYARAN</Text>
+          <View style={s.paymentMethods}>{['QRIS', 'BCA VA', 'Mandiri VA', 'BNI VA', 'GoPay', 'OVO', 'Visa', 'Mastercard'].map((item) => <Text key={item} style={s.paymentMethod}>{item}</Text>)}</View>
+        </View>
+      </View>
+      <View style={s.footerTrust}>
+        <Text style={s.footerCopy}>E-ticket digital dengan kode QR · Dukungan pembayaran QRIS dan Virtual Account</Text>
+      </View>
+      <View style={[s.footerBottom, isNarrow && s.footerBottomNarrow]}>
+        <Text style={[s.footerCopy, s.footerCopyright]}>{'\u00A9'} 2026 Tixora. Seluruh hak cipta dilindungi.</Text>
+        <View style={[s.footerBottomLinks, isNarrow && s.footerBottomLinksNarrow]}>
+          <Pressable accessibilityRole="link" onPress={() => router.push('/privacy' as never)} style={s.footerLinkButton}>
+            <Text style={[s.footerCopy, isNarrow ? undefined : s.footerLegal]}>Kebijakan Privasi</Text>
+          </Pressable>
+          <Pressable accessibilityRole="link" onPress={() => router.push('/terms' as never)} style={s.footerLinkButton}>
+            <Text style={[s.footerCopy, isNarrow ? undefined : s.footerLegal]}>Syarat & Ketentuan</Text>
+          </Pressable>
+        </View>
+      </View>
+    </View>
   </View>;
 }
 
@@ -689,90 +1010,327 @@ function matchesArtistGenre(artist: Artist, genreId: string) {
 }
 
 const s = StyleSheet.create({
-  safeNight: { flex: 1, backgroundColor: C.night }, safeLight: { flex: 1, backgroundColor: C.pale }, screenDark: { flex: 1, backgroundColor: C.night }, screenLight: { flex: 1, backgroundColor: C.pale }, landingPage: { paddingBottom: 0, backgroundColor: C.night }, catalogPage: { paddingHorizontal: 20, paddingTop: 10, paddingBottom: 36, gap: 19 }, detailPage: { paddingHorizontal: 20, paddingTop: 10, paddingBottom: 36, gap: 15, backgroundColor: C.pale }, accountPage: { paddingHorizontal: 20, paddingTop: 10, paddingBottom: 36, gap: 19, backgroundColor: C.pale }, accountIntro: { paddingVertical: 14, gap: 8 }, accountTitle: { color: C.ink, fontSize: 28, fontWeight: '900', lineHeight: 34 }, accountActions: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8 }, accountSignup: { minHeight: 44, paddingHorizontal: 17, borderRadius: 24, borderWidth: 1, borderColor: '#c4b5fd', justifyContent: 'center', backgroundColor: 'white' }, accountSignupText: { color: '#5b21b6', fontSize: 12, fontWeight: '900' }, accountGroup: { gap: 8 }, accountGroupTitle: { color: '#6d28d9', fontSize: 9, fontWeight: '900', letterSpacing: 1.6 }, accountGroupCard: { borderRadius: 15, backgroundColor: 'white', borderWidth: 1, borderColor: '#e5deed', paddingHorizontal: 14 }, accountLink: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: '#f0ebf4' }, accountLinkText: { color: C.ink, fontSize: 12, fontWeight: '700' }, accountFootnote: { color: C.muted, fontSize: 10, textAlign: 'center', marginTop: 8 },
-  landingHeader: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 20 }, landingHeaderScrolled: { backgroundColor: C.pale }, topBar: { height: 56, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#dedbd9' }, topBarLight: { backgroundColor: C.pale }, topBarTransparent: { backgroundColor: 'transparent' }, logo: { width: 94, height: 46 }, topActions: { flexDirection: 'row', alignItems: 'center', gap: 8 }, authButton: { minHeight: 36, paddingHorizontal: 14, borderRadius: 12, backgroundColor: 'rgba(255,255,255,.94)', borderWidth: 1, borderColor: 'rgba(23,19,41,.12)', alignItems: 'center', justifyContent: 'center' }, authButtonOnHero: { backgroundColor: 'rgba(18,12,38,.24)', borderColor: 'rgba(255,255,255,.55)' }, authButtonLight: { backgroundColor: 'white', borderColor: C.border }, authButtonText: { color: C.ink, fontSize: 11, fontWeight: '800' }, authButtonTextOnHero: { color: 'white' }, authButtonTextLight: { color: C.ink }, authButtonPrimary: { minHeight: 36, paddingHorizontal: 15, borderRadius: 12, backgroundColor: C.lilac, alignItems: 'center', justifyContent: 'center', shadowColor: '#8b5cf6', shadowOpacity: 0.2, shadowRadius: 6, shadowOffset: { width: 0, height: 3 }, elevation: 2 }, authButtonPrimaryText: { color: C.ink, fontSize: 11, fontWeight: '900' }, topIconButton: { width: 40, height: 40, borderRadius: 22, backgroundColor: 'white', borderWidth: 1, borderColor: 'rgba(23,19,41,.08)', alignItems: 'center', justifyContent: 'center' }, topIconLight: { backgroundColor: 'white', borderColor: C.border }, bagIcon: { color: C.ink, fontSize: 17, fontWeight: '700' }, searchIcon: { width: 18, height: 18, position: 'relative' }, searchLens: { position: 'absolute', top: 1, left: 1, width: 12, height: 12, borderRadius: 7, borderWidth: 2 }, searchHandle: { position: 'absolute', width: 7, height: 2, right: 0, bottom: 2, borderRadius: 1, transform: [{ rotate: '45deg' }] }, userHead: { position: 'absolute', top: 9, width: 7, height: 7, borderRadius: 4, backgroundColor: '#fff' }, userShoulders: { position: 'absolute', bottom: 8, width: 16, height: 8, borderTopLeftRadius: 8, borderTopRightRadius: 8, backgroundColor: '#fff' },
-  hero: { minHeight: 560, paddingHorizontal: 20, paddingTop: 24, paddingBottom: 60, justifyContent: 'flex-end', overflow: 'hidden', backgroundColor: '#0b0917' }, homeHero: { minHeight: 520, paddingBottom: 50 }, heroImageMotion: { ...StyleSheet.absoluteFill }, heroImage: { ...StyleSheet.absoluteFill, width: '100%', height: '100%' }, heroContent: { gap: 10 }, homeHeroContent: { gap: 8 }, heroTextGroup: { gap: 10, transform: [{ translateY: -48 }] }, homeHeroTextGroup: { gap: 8, transform: [{ translateY: -32 }] }, heroTitle: { color: 'white', fontSize: 41, lineHeight: 42, fontWeight: '900', letterSpacing: -2.7 }, homeHeroTitle: { fontSize: 35, lineHeight: 37, letterSpacing: -2 }, heroAccent: { color: '#c4a2ff', fontSize: 33, lineHeight: 34, fontWeight: '900', letterSpacing: -1.1 }, homeHeroAccent: { fontSize: 27, lineHeight: 29, letterSpacing: -.7 }, featureEventTitle: { color: '#ddd6fe', fontSize: 15, lineHeight: 20, fontWeight: '800', marginTop: 4 }, homeFeatureEventTitle: { fontSize: 13, lineHeight: 17 }, heroCopy: { color: '#ffffff', fontSize: 13, lineHeight: 20, fontWeight: '600', maxWidth: 350, marginTop: 14 }, homeHeroCopy: { fontSize: 11, lineHeight: 17, marginTop: 8, maxWidth: 330 }, heroActions: { flexDirection: 'row', alignItems: 'center', gap: 9, marginTop: 3 }, primaryButton: { minHeight: 44, paddingHorizontal: 16, borderRadius: 24, backgroundColor: '#c4b5fd', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 }, primaryText: { color: '#100d20', fontSize: 12, fontWeight: '900' }, primaryArrow: { color: '#100d20', fontSize: 17, fontWeight: '800' }, primaryDisabled: { opacity: .55 }, outlineButton: { minHeight: 44, paddingHorizontal: 14, borderRadius: 24, borderWidth: 1, borderColor: 'rgba(255,255,255,.35)', backgroundColor: 'rgba(255,255,255,.04)', flexDirection: 'row', alignItems: 'center', gap: 9 }, outlineText: { color: 'white', fontSize: 11, fontWeight: '800' }, arrowText: { color: 'white', fontSize: 17 }, heroTrust: { color: 'rgba(255,255,255,.5)', fontSize: 9, fontWeight: '600', marginTop: 3 }, dot: { color: '#c4b5fd' },
-  landingSearch: { paddingHorizontal: 20, paddingTop: 18, backgroundColor: C.pale }, landingSearchBox: { marginTop: 0, marginBottom: 0 },
-  lightSection: { backgroundColor: '#f2effb', paddingHorizontal: 20, paddingTop: 26, paddingBottom: 46, gap: 16 }, sectionHeader: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 9, marginBottom: 0 }, eyebrow: { color: '#6d28d9', fontSize: 9, fontWeight: '900', letterSpacing: 1.8 }, sectionHeading: { color: C.ink, fontSize: 23, lineHeight: 27, fontWeight: '900', marginTop: 6 }, bodyMuted: { color: C.muted, fontSize: 11, lineHeight: 17, marginTop: 5 }, sectionActionButton: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingBottom: 3 }, sectionAction: { color: '#6d28d9', fontSize: 10, fontWeight: '900' }, genreRail: { flexDirection: 'row', gap: 10, paddingRight: 20 }, genreCard: { width: 142, height: 112, borderRadius: 14, backgroundColor: '#211634', padding: 10, justifyContent: 'flex-end', overflow: 'hidden' }, genreImage: { ...StyleSheet.absoluteFill, width: '100%', height: '100%', opacity: .65 }, genreShade: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(32,18,51,.48)' }, genreIcon: { position: 'absolute', top: 8, left: 8, width: 29, height: 29, backgroundColor: 'rgba(255,255,255,.1)', borderWidth: 1, borderColor: 'rgba(255,255,255,.2)', borderRadius: 9, alignItems: 'center', justifyContent: 'center' }, genreName: { color: 'white', fontSize: 12, fontWeight: '900' }, genreCount: { color: 'rgba(255,255,255,.65)', fontSize: 8, marginTop: 2 },
-  catalogIntro: { padding: 18, borderRadius: 18, borderWidth: 1, borderColor: '#e8e5ef', backgroundColor: 'white', gap: 3 },
-  catalogTitle: { color: '#071653', fontSize: 25, lineHeight: 31, fontWeight: '900', marginTop: 7 },
-  catalogTitleAccent: { color: '#6264b5' },
-  catalogNavSpacing: { paddingTop: 66 },
+  safeNight: { flex: 1, backgroundColor: C.night },
+  safeLight: { flex: 1, backgroundColor: C.pale },
+  screenDark: { flex: 1, backgroundColor: C.night },
+  screenLight: { flex: 1, backgroundColor: C.pale },
+  responsiveInner: { width: '100%', gap: 16 },
+  landingPage: { paddingBottom: 0, backgroundColor: C.night },
+  catalogPage: { paddingBottom: 36, gap: 19 },
+  detailPage: { paddingBottom: 36, gap: 15, backgroundColor: C.pale },
+  accountPage: { paddingBottom: 36, gap: 19, backgroundColor: C.pale },
+  accountIntro: { paddingVertical: 8, gap: 8 },
+  accountTitle: { color: C.ink, fontSize: 28, fontWeight: '900', lineHeight: 34 },
+  accountActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 8 },
+  accountSignup: { minHeight: 44, paddingHorizontal: 18, borderRadius: 24, borderWidth: 1, borderColor: '#c4b5fd', justifyContent: 'center', backgroundColor: 'white' },
+  accountSignupText: { color: '#5b21b6', fontSize: 13, fontWeight: '900' },
+  accountGroup: { gap: 8 },
+  accountGroupTitle: { color: '#5b21b6', fontSize: 11, fontWeight: '900', letterSpacing: 1.4 },
+  accountGroupCard: { borderRadius: 15, backgroundColor: 'white', borderWidth: 1, borderColor: '#e5deed', paddingHorizontal: 14 },
+  accountLink: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: '#f0ebf4' },
+  accountLinkText: { color: C.ink, fontSize: 13, fontWeight: '700' },
+  accountFootnote: { color: C.muted, fontSize: 11, textAlign: 'center', marginTop: 8 },
+
+  landingHeader: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 20 },
+  landingHeaderBackdrop: { backgroundColor: C.pale, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#e5deed' },
+  topBar: { minHeight: 56, paddingVertical: 4, alignItems: 'center', justifyContent: 'center', backgroundColor: '#dedbd9' },
+  topBarInner: { width: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  topBarLight: { backgroundColor: C.pale },
+  topBarTransparent: { backgroundColor: 'transparent' },
+  logoButton: { minHeight: 44, justifyContent: 'center' },
+  logo: { width: 94, height: 42 },
+  logoNarrow: { width: 78, height: 36 },
+  topActions: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 0 },
+  authButton: { minHeight: 44, paddingHorizontal: 15, borderRadius: 12, backgroundColor: 'rgba(255,255,255,.94)', borderWidth: 1, borderColor: 'rgba(23,19,41,.12)', alignItems: 'center', justifyContent: 'center' },
+  authButtonNarrow: { paddingHorizontal: 12 },
+  authButtonOnHero: { backgroundColor: 'rgba(18,12,38,.52)', borderColor: 'rgba(255,255,255,.65)' },
+  authButtonLight: { backgroundColor: 'white', borderColor: C.border },
+  authButtonText: { color: C.ink, fontSize: 12, fontWeight: '800' },
+  authButtonTextOnHero: { color: 'white' },
+  authButtonTextLight: { color: C.ink },
+  authButtonPrimary: { minHeight: 44, paddingHorizontal: 16, borderRadius: 12, backgroundColor: C.lilac, alignItems: 'center', justifyContent: 'center', shadowColor: '#8b5cf6', shadowOpacity: 0.2, shadowRadius: 6, shadowOffset: { width: 0, height: 3 }, elevation: 2 },
+  authButtonPrimaryText: { color: C.ink, fontSize: 12, fontWeight: '900' },
+  topIconButton: { width: 44, height: 44, borderRadius: 22, backgroundColor: 'white', borderWidth: 1, borderColor: 'rgba(23,19,41,.08)', alignItems: 'center', justifyContent: 'center' },
+  topIconLight: { backgroundColor: 'white', borderColor: C.border },
+
+  searchIcon: { width: 18, height: 18, position: 'relative' },
+  searchLens: { position: 'absolute', top: 1, left: 1, width: 12, height: 12, borderRadius: 7, borderWidth: 2 },
+  searchHandle: { position: 'absolute', width: 7, height: 2, right: 0, bottom: 2, borderRadius: 1, transform: [{ rotate: '45deg' }] },
+
+  hero: { justifyContent: 'flex-end', overflow: 'hidden', backgroundColor: '#0b0917' },
+  heroImageMotion: { ...StyleSheet.absoluteFill },
+  heroImage: { ...StyleSheet.absoluteFill, width: '100%', height: '100%' },
+  heroContent: { gap: 14 },
+  heroTextGroup: { gap: 8 },
+  heroTitle: { color: 'white', fontSize: 38, lineHeight: 42, fontWeight: '900', letterSpacing: -1.8 },
+  heroTitleNarrow: { fontSize: 32, lineHeight: 36, letterSpacing: -1.2 },
+  heroTitleWide: { fontSize: 48, lineHeight: 52, letterSpacing: -2 },
+  heroAccent: { color: '#d4c0ff', fontSize: 31, lineHeight: 35, fontWeight: '900', letterSpacing: -0.9 },
+  heroAccentNarrow: { fontSize: 26, lineHeight: 30, letterSpacing: -0.6 },
+  heroAccentWide: { fontSize: 40, lineHeight: 44, letterSpacing: -1.1 },
+  featureEventTitle: { color: '#e9dfff', fontSize: 15, lineHeight: 21, fontWeight: '800', marginTop: 4 },
+  heroCopy: { color: '#f3effb', fontSize: 13, lineHeight: 20, fontWeight: '600', maxWidth: 420, marginTop: 6 },
+  heroCopyNarrow: { fontSize: 12, lineHeight: 19 },
+  heroCopyWide: { fontSize: 15, lineHeight: 23, maxWidth: 560 },
+  heroActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 4 },
+  primaryButton: { minHeight: 46, paddingHorizontal: 18, borderRadius: 24, backgroundColor: '#c4b5fd', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
+  primaryText: { color: '#100d20', fontSize: 13, fontWeight: '900' },
+  primaryDisabled: { opacity: .55 },
+  outlineButton: { minHeight: 46, paddingHorizontal: 16, borderRadius: 24, borderWidth: 1, borderColor: 'rgba(255,255,255,.55)', backgroundColor: 'rgba(18,12,38,.45)', flexDirection: 'row', alignItems: 'center', gap: 9 },
+  outlineText: { color: 'white', fontSize: 12, fontWeight: '800' },
+  heroTrust: { color: 'rgba(255,255,255,.84)', fontSize: 11, lineHeight: 17, fontWeight: '600', marginTop: 2 },
+  dot: { color: '#d4c0ff' },
+
+  landingSearch: { paddingTop: 18, backgroundColor: C.pale },
+  landingSearchBox: { marginTop: 0, marginBottom: 0 },
+  lightSection: { backgroundColor: '#f2effb', paddingTop: 26, paddingBottom: 36, gap: 16 },
+  sectionHeader: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 9, marginBottom: 0 },
+  eyebrow: { color: '#5b21b6', fontSize: 10, fontWeight: '900', letterSpacing: 1.5 },
+  sectionHeading: { color: C.ink, fontSize: 23, lineHeight: 28, fontWeight: '900', marginTop: 6 },
+  bodyMuted: { color: '#56506a', fontSize: 12, lineHeight: 18, marginTop: 5 },
+  sectionActionButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 6 },
+  sectionAction: { color: '#5b21b6', fontSize: 12, fontWeight: '900' },
+  genreRail: { flexDirection: 'row', gap: 10 },
+  genreCard: { width: 148, height: 118, borderRadius: 14, backgroundColor: '#211634', padding: 12, justifyContent: 'flex-end', overflow: 'hidden' },
+  genreImage: { ...StyleSheet.absoluteFill, width: '100%', height: '100%', opacity: .65 },
+  genreShade: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(26,14,44,.52)' },
+  genreIcon: { position: 'absolute', top: 10, left: 10, width: 30, height: 30, backgroundColor: 'rgba(255,255,255,.14)', borderWidth: 1, borderColor: 'rgba(255,255,255,.26)', borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  genreName: { color: 'white', fontSize: 13, fontWeight: '900' },
+  genreCount: { color: 'rgba(255,255,255,.85)', fontSize: 10, marginTop: 2 },
+
+  catalogIntro: { padding: 18, borderRadius: 18, borderWidth: 1, borderColor: '#e8e5ef', backgroundColor: 'white', gap: 4 },
+  catalogTitle: { color: '#071653', fontSize: 24, lineHeight: 30, fontWeight: '900', marginTop: 6 },
+  catalogTitleAccent: { color: '#5557a8' },
   catalogNavbar: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 30, backgroundColor: C.pale, borderBottomWidth: 1, borderBottomColor: '#e8e5ef', shadowColor: '#201536', shadowOpacity: 0.06, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 5 },
   catalogFilters: { padding: 15, gap: 13, borderRadius: 22, borderWidth: 1, borderColor: '#e6e0ef', backgroundColor: 'white', shadowColor: '#39285c', shadowOpacity: 0.06, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 2 },
   catalogFilterHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  catalogFilterHeaderText: { flex: 1, gap: 2 },
+  catalogFilterHeaderText: { flex: 1, minWidth: 0, gap: 2 },
   catalogFilterTitle: { color: '#171329', fontSize: 15, fontWeight: '900' },
-  catalogFilterSubtitle: { color: '#777087', fontSize: 10, lineHeight: 15 },
+  catalogFilterSubtitle: { color: '#59536d', fontSize: 11, lineHeight: 16 },
   catalogSearchBox: { marginTop: 0, marginBottom: 0 },
   filterGroup: { gap: 9, paddingTop: 12, borderTopWidth: 1, borderTopColor: '#f0edf5' },
   filterGroupHeading: { flexDirection: 'row', alignItems: 'center', gap: 9 },
-  filterGroupIcon: { width: 30, height: 30, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: '#f0ebff' },
-  filterGroupLabel: { color: '#242039', fontSize: 11, fontWeight: '900' },
-  filterGroupHint: { color: '#898498', fontSize: 9, marginTop: 2 },
-  catalogChipRail: { flexDirection: 'row', gap: 7, paddingRight: 15 },
-  catalogFilterChip: { minHeight: 36, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, borderRadius: 12, borderWidth: 1, borderColor: '#e8e3ee', backgroundColor: '#fff', paddingHorizontal: 12 },
-  catalogFilterChipSelected: { borderColor: '#6264b5', backgroundColor: '#6264b5' },
-  catalogFilterChipText: { color: '#5c5870', fontSize: 10, fontWeight: '800' },
+  filterGroupIcon: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: '#f0ebff' },
+  filterGroupLabel: { color: '#242039', fontSize: 12, fontWeight: '900' },
+  filterGroupHint: { color: '#5d5771', fontSize: 11, marginTop: 2 },
+  catalogChipRail: { flexDirection: 'row', gap: 8, paddingRight: 15 },
+  catalogFilterChip: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, borderRadius: 12, borderWidth: 1, borderColor: '#e8e3ee', backgroundColor: '#fff', paddingHorizontal: 14 },
+  catalogFilterChipSelected: { borderColor: '#5b21b6', backgroundColor: '#5b21b6' },
+  catalogFilterChipText: { color: '#49445c', fontSize: 12, fontWeight: '800' },
   catalogFilterChipTextSelected: { color: 'white' },
   sortOptionGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  sortOption: { width: '48%', minHeight: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 5, borderRadius: 11, borderWidth: 1, borderColor: '#e8e3ee', backgroundColor: '#faf9fc', paddingHorizontal: 10 },
+  sortOption: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, borderRadius: 11, borderWidth: 1, borderColor: '#e8e3ee', backgroundColor: '#faf9fc', paddingHorizontal: 12 },
   sortOptionSelected: { borderColor: '#6264b5', backgroundColor: '#f0effb' },
-  sortOptionText: { flex: 1, color: '#625d73', fontSize: 10, fontWeight: '700' },
-  sortOptionTextSelected: { color: '#4d4f9b', fontWeight: '900' },
-  resetFiltersButton: { borderRadius: 10, borderWidth: 1, borderColor: '#ece8f2', backgroundColor: '#f8f6fb', paddingHorizontal: 12, paddingVertical: 8 },
-  resetFiltersText: { color: '#6264b5', fontSize: 10, fontWeight: '800' },
+  sortOptionText: { flex: 1, color: '#49445c', fontSize: 11, fontWeight: '700' },
+  sortOptionTextSelected: { color: '#3b3d86', fontWeight: '900' },
+  resetFiltersButton: { minHeight: 44, justifyContent: 'center', borderRadius: 10, borderWidth: 1, borderColor: '#dcd5e8', backgroundColor: '#f8f6fb', paddingHorizontal: 14 },
+  resetFiltersText: { color: '#5557a8', fontSize: 12, fontWeight: '800' },
   catalogResults: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: '#e8e5ef' },
-  catalogResultCount: { minWidth: 30, height: 30, borderRadius: 9, backgroundColor: '#eeebf4', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 7 },
-  catalogResultCountText: { color: '#6264b5', fontSize: 12, fontWeight: '900' },
-  catalogResultCopy: { flex: 1, color: '#5c6482', fontSize: 10, lineHeight: 15 },
-  catalogLowestPrice: { color: '#397557', fontSize: 9, fontWeight: '800' },
-  mobileEventGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12 }, catalogEventGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12 }, mobileEventEmpty: { width: '100%' }, eventCardCompact: { width: '48%', borderRadius: 14 }, landingFeatureCard: { width: '100%' }, eventPosterWrapCompact: { height: 116, padding: 8 }, landingFeaturePoster: { height: 142 }, posterStatusCompact: { top: 8, left: 8, maxWidth: '90%', paddingHorizontal: 6, paddingVertical: 4, fontSize: 6.5 }, posterEventTitleCompact: { fontSize: 11, lineHeight: 14 }, eventCardInfoCompact: { padding: 8, gap: 4 }, eventInfoLineCompact: { color: '#625d73', fontSize: 8.5 }, eventCardFootCompact: { marginTop: 3, paddingTop: 5, gap: 3 }, priceLabelCompact: { color: '#777087', fontSize: 6.5, letterSpacing: 1, fontWeight: '900' }, eventPriceCompact: { color: '#071653', fontSize: 9.5, fontWeight: '900', marginTop: 3 }, eventGenreCompact: { overflow: 'hidden', color: '#624589', backgroundColor: '#f2ebfa', borderRadius: 8, maxWidth: '55%', paddingHorizontal: 6, paddingVertical: 4, fontSize: 6.5, fontWeight: '800' },
+  catalogResultCount: { minWidth: 32, height: 32, borderRadius: 9, backgroundColor: '#eeebf4', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
+  catalogResultCountText: { color: '#4d4f9b', fontSize: 13, fontWeight: '900' },
+  catalogResultCopy: { flex: 1, minWidth: 140, color: '#4f556e', fontSize: 12, lineHeight: 17 },
+  catalogLowestPrice: { color: '#236342', fontSize: 11, fontWeight: '800' },
+
+  mobileEventGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  catalogEventGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  mobileEventEmpty: { width: '100%' },
+  eventCardCompact: { borderRadius: 14 },
+  landingFeatureCard: { width: '100%' },
+  eventPosterWrapCompact: { height: 124, padding: 10 },
+  landingFeaturePoster: { height: 148 },
+  posterStatusCompact: { top: 8, left: 8, maxWidth: '90%', paddingHorizontal: 8, paddingVertical: 4, fontSize: 9 },
+  posterEventTitleCompact: { fontSize: 13, lineHeight: 17 },
+  eventCardInfoCompact: { padding: 10, gap: 4 },
+  eventInfoLineCompact: { color: '#544f66', fontSize: 11, lineHeight: 15 },
+  eventCardFootCompact: { marginTop: 4, paddingTop: 6, gap: 4, flexWrap: 'wrap' },
+  priceLabelCompact: { color: '#5b556e', fontSize: 9, letterSpacing: 0.8, fontWeight: '900' },
+  eventPriceCompact: { color: '#071653', fontSize: 12, fontWeight: '900', marginTop: 2 },
+  eventGenreCompact: { overflow: 'hidden', color: '#5b21b6', backgroundColor: '#f2ebfa', borderRadius: 8, maxWidth: '100%', paddingHorizontal: 8, paddingVertical: 4, fontSize: 10, fontWeight: '800' },
+
   eventPosterCatalog: { height: 188, padding: 12 },
   posterFeatured: { position: 'absolute', top: 38, left: 10, flexDirection: 'row', alignItems: 'center', gap: 3, borderRadius: 12, backgroundColor: '#fffdf2', paddingHorizontal: 8, paddingVertical: 5 },
-  posterFeaturedText: { color: '#6264b5', fontSize: 8, fontWeight: '900' },
-  posterRemaining: { position: 'absolute', top: 10, right: 10, overflow: 'hidden', borderRadius: 12, backgroundColor: 'rgba(7,22,83,.78)', color: 'white', paddingHorizontal: 8, paddingVertical: 5, fontSize: 8, fontWeight: '800' },
+  posterFeaturedText: { color: '#5557a8', fontSize: 10, fontWeight: '900' },
+  posterRemaining: { position: 'absolute', top: 10, right: 10, overflow: 'hidden', borderRadius: 12, backgroundColor: 'rgba(7,22,83,.84)', color: 'white', paddingHorizontal: 9, paddingVertical: 5, fontSize: 10, fontWeight: '800' },
   posterMeta: { position: 'absolute', bottom: 11, left: 12, right: 12, gap: 5 },
-  posterMetaText: { alignSelf: 'flex-start', maxWidth: '100%', overflow: 'hidden', borderRadius: 7, backgroundColor: 'rgba(7,22,83,.78)', color: 'white', paddingHorizontal: 8, paddingVertical: 5, fontSize: 9, fontWeight: '700' },
+  posterMetaText: { alignSelf: 'flex-start', maxWidth: '100%', overflow: 'hidden', borderRadius: 7, backgroundColor: 'rgba(7,22,83,.84)', color: 'white', paddingHorizontal: 9, paddingVertical: 5, fontSize: 11, fontWeight: '700' },
   eventCardArtistRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  eventArtistName: { flex: 1, color: '#6264b5', fontSize: 9, fontWeight: '900', letterSpacing: 0.6 },
+  eventArtistName: { flex: 1, minWidth: 0, color: '#5557a8', fontSize: 11, fontWeight: '900', letterSpacing: 0.5 },
   eventCatalogTitle: { color: '#071653', fontSize: 17, lineHeight: 22, fontWeight: '900', marginTop: -2 },
   ticketCategoryRail: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 1 },
-  ticketCategoryChip: { maxWidth: '75%', overflow: 'hidden', borderRadius: 6, borderWidth: 1, borderColor: '#e8e5ef', backgroundColor: '#f7f4fa', color: '#5c6482', paddingHorizontal: 7, paddingVertical: 4, fontSize: 9, fontWeight: '700' },
-  buyTicketButton: { flexDirection: 'row', alignItems: 'center', gap: 3, borderRadius: 9, backgroundColor: '#6264b5', paddingHorizontal: 11, paddingVertical: 9 },
-  buyTicketText: { color: 'white', fontSize: 10, fontWeight: '800' },
-  eventSection: { paddingHorizontal: 20, paddingTop: 34, paddingBottom: 42, backgroundColor: C.white }, eventSectionHead: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 8, marginBottom: 14 }, homeEventHeading: { fontSize: 20, lineHeight: 24, marginTop: 4 }, homeEventDescription: { fontSize: 10, lineHeight: 15 }, eventSectionTitle: { flex: 1 }, eventHeaderActions: { alignItems: 'flex-end', gap: 8, paddingBottom: 2 }, webGenreButton: { borderRadius: 20, borderWidth: 1, borderColor: '#ddd4e9', backgroundColor: 'white', paddingHorizontal: 11, paddingVertical: 7 }, webGenreButtonSelected: { borderColor: '#ede9fe', backgroundColor: '#ede9fe' }, searchBox: { minHeight: 47, flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: '#e4deec', borderRadius: 12, backgroundColor: '#f8f6fb', paddingHorizontal: 12, marginTop: 5, marginBottom: 20 }, searchInput: { flex: 1, color: C.ink, fontSize: 12, paddingVertical: 10 }, searchClear: { color: '#6d28d9', fontSize: 10, fontWeight: '800' }, genreFilters: { gap: 7, paddingVertical: 1, paddingRight: 20 }, filterChip: { borderRadius: 20, borderWidth: 1, borderColor: '#ddd4e9', backgroundColor: 'white', paddingHorizontal: 12, paddingVertical: 8 }, filterSelected: { backgroundColor: '#ede9fe', borderColor: '#c4b5fd' }, filterText: { color: '#777087', fontSize: 9, fontWeight: '800' }, filterTextSelected: { color: '#5b21b6' }, mobileEventList: { gap: 14 }, eventCard: { borderRadius: 16, overflow: 'hidden', backgroundColor: 'white', borderWidth: 1, borderColor: '#e3deed' }, eventPosterWrap: { height: 225, backgroundColor: '#17112b', justifyContent: 'flex-end', padding: 15, overflow: 'hidden' }, eventPoster: { ...StyleSheet.absoluteFill, width: '100%', height: '100%' }, posterFallback: { backgroundColor: '#211634', justifyContent: 'center', alignItems: 'center' }, posterFallbackTitle: { color: 'white', textAlign: 'center', fontSize: 18, fontWeight: '900' }, eventPosterShade: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(8,7,24,.4)' }, posterStatus: { position: 'absolute', top: 12, left: 12, overflow: 'hidden', backgroundColor: '#a7f3d0', color: '#064e3b', borderRadius: 12, paddingHorizontal: 9, paddingVertical: 5, fontSize: 8, letterSpacing: .6, fontWeight: '900' }, posterStatusClosed: { backgroundColor: '#e6e1eb', color: '#5f586d' }, posterCaption: { gap: 4 }, posterArtist: { color: 'rgba(255,255,255,.76)', fontSize: 9, fontWeight: '800', letterSpacing: 1.1 }, posterEventTitle: { color: 'white', fontSize: 19, lineHeight: 23, fontWeight: '900' }, eventCardInfo: { padding: 14, gap: 7 }, eventInfoLine: { color: '#625d73', fontSize: 10 }, eventCardFoot: { borderTopWidth: 1, borderTopColor: '#eee8f4', marginTop: 7, paddingTop: 10, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 8 }, priceLabel: { color: '#777087', fontSize: 8, letterSpacing: 1.2, fontWeight: '900' }, eventPrice: { color: '#071653', fontSize: 14, fontWeight: '900', marginTop: 3 }, eventGenre: { overflow: 'hidden', color: '#624589', backgroundColor: '#f2ebfa', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 6, fontSize: 8, fontWeight: '800' }, allEventsButton: { alignSelf: 'center', borderRadius: 13, backgroundColor: '#6264b5', paddingHorizontal: 17, paddingVertical: 12, marginTop: 3 }, allEventsText: { color: 'white', fontSize: 10, fontWeight: '900' },
-  experienceSection: { backgroundColor: C.night, paddingHorizontal: 20, paddingVertical: 32, gap: 16 }, darkEyebrow: { color: '#c4b5fd', fontSize: 9, fontWeight: '900', letterSpacing: 1.8 }, experienceImage: { height: 250, borderRadius: 20, overflow: 'hidden', backgroundColor: '#211b35' }, experiencePhoto: { ...StyleSheet.absoluteFill, width: '100%', height: '100%' }, experienceImageShade: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(16,13,32,.42)' }, experienceImageCaption: { position: 'absolute', left: 16, right: 16, bottom: 16, gap: 6 }, experienceImageTitle: { color: 'white', fontSize: 20, lineHeight: 25, fontWeight: '900' }, experienceEyebrow: { color: '#c4b5fd', fontSize: 9, fontWeight: '900', letterSpacing: 1.8 }, experienceHeading: { color: 'white', fontSize: 28, lineHeight: 33, fontWeight: '900', letterSpacing: -.8 }, experienceAccent: { color: '#c4b5fd' }, experienceCopy: { color: 'rgba(255,255,255,.55)', fontSize: 11, lineHeight: 18 }, experienceHighlights: { borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,.1)' }, experienceHighlight: { flexDirection: 'row', gap: 12, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,.1)', paddingVertical: 14 }, experienceHighlightText: { flex: 1, gap: 2 }, featureNumber: { color: '#c4b5fd', fontSize: 10, fontWeight: '900', letterSpacing: 1.3 }, featureTitle: { color: 'white', fontSize: 13, lineHeight: 18, fontWeight: '900' }, featureDescription: { color: 'rgba(255,255,255,.5)', fontSize: 10, lineHeight: 16, marginTop: 3 },
+  ticketCategoryChip: { maxWidth: '75%', overflow: 'hidden', borderRadius: 6, borderWidth: 1, borderColor: '#e8e5ef', backgroundColor: '#f7f4fa', color: '#4f556e', paddingHorizontal: 8, paddingVertical: 4, fontSize: 10, fontWeight: '700' },
+  buyTicketButton: { minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 9, backgroundColor: '#5b21b6', paddingHorizontal: 12, paddingVertical: 9 },
+  buyTicketText: { color: 'white', fontSize: 11, fontWeight: '800' },
+
+  eventSection: { paddingTop: 32, paddingBottom: 40, backgroundColor: C.white },
+  eventSectionHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'space-between', gap: 10, marginBottom: 4 },
+  homeEventHeading: { fontSize: 21, lineHeight: 26, marginTop: 4 },
+  homeEventDescription: { fontSize: 12, lineHeight: 17 },
+  eventSectionTitle: { flexGrow: 1, flexShrink: 1, minWidth: 180 },
+  eventHeaderActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  webGenreButton: { minHeight: 44, justifyContent: 'center', borderRadius: 20, borderWidth: 1, borderColor: '#ddd4e9', backgroundColor: 'white', paddingHorizontal: 14 },
+  webGenreButtonSelected: { borderColor: '#c4b5fd', backgroundColor: '#ede9fe' },
+  searchBox: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: '#dcd5e8', borderRadius: 12, backgroundColor: '#f8f6fb', paddingHorizontal: 12, marginTop: 5, marginBottom: 20 },
+  searchInput: { flex: 1, minWidth: 0, color: C.ink, fontSize: 13, paddingVertical: 10 },
+  searchClearButton: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  searchClear: { color: '#5b21b6', fontSize: 12, fontWeight: '800' },
+  filterText: { color: '#56506a', fontSize: 11, fontWeight: '800' },
+  filterTextSelected: { color: '#5b21b6' },
+  eventCard: { borderRadius: 16, overflow: 'hidden', backgroundColor: 'white', borderWidth: 1, borderColor: '#e3deed' },
+  eventPosterWrap: { height: 225, backgroundColor: '#17112b', justifyContent: 'flex-end', padding: 15, overflow: 'hidden' },
+  eventPoster: { ...StyleSheet.absoluteFill, width: '100%', height: '100%' },
+  posterFallback: { backgroundColor: '#211634', justifyContent: 'center', alignItems: 'center' },
+  posterFallbackTitle: { color: 'white', textAlign: 'center', fontSize: 18, fontWeight: '900' },
+  eventPosterShade: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(8,7,24,.45)' },
+  posterStatus: { position: 'absolute', top: 12, left: 12, overflow: 'hidden', backgroundColor: '#a7f3d0', color: '#064e3b', borderRadius: 12, paddingHorizontal: 9, paddingVertical: 5, fontSize: 10, letterSpacing: .5, fontWeight: '900' },
+  posterStatusClosed: { backgroundColor: '#e6e1eb', color: '#453e52' },
+  posterCaption: { gap: 4 },
+  posterArtist: { color: 'rgba(255,255,255,.88)', fontSize: 10, fontWeight: '800', letterSpacing: 0.9 },
+  posterEventTitle: { color: 'white', fontSize: 19, lineHeight: 23, fontWeight: '900' },
+  eventCardInfo: { padding: 14, gap: 7 },
+  eventInfoLine: { color: '#544f66', fontSize: 12 },
+  eventCardFoot: { borderTopWidth: 1, borderTopColor: '#eee8f4', marginTop: 7, paddingTop: 10, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 8 },
+  priceLabel: { color: '#5b556e', fontSize: 9, letterSpacing: 1, fontWeight: '900' },
+  eventPrice: { color: '#071653', fontSize: 14, fontWeight: '900', marginTop: 3 },
+  eventGenre: { overflow: 'hidden', color: '#5b21b6', backgroundColor: '#f2ebfa', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 6, fontSize: 10, fontWeight: '800' },
+
+  experienceSection: { backgroundColor: C.night, paddingVertical: 34 },
+  experienceSplit: { gap: 18 },
+  experienceSplitWide: { flexDirection: 'row', alignItems: 'center', gap: 28 },
+  experienceCopyCol: { flex: 1, gap: 12 },
+  darkEyebrow: { color: '#d4c0ff', fontSize: 10, fontWeight: '900', letterSpacing: 1.6 },
+  experienceImage: { height: 240, borderRadius: 20, overflow: 'hidden', backgroundColor: '#211b35' },
+  experienceImageWide: { flex: 1, height: 340 },
+  experiencePhoto: { ...StyleSheet.absoluteFill, width: '100%', height: '100%' },
+  experienceImageShade: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(16,13,32,.48)' },
+  experienceImageCaption: { position: 'absolute', left: 16, right: 16, bottom: 16, gap: 6 },
+  experienceImageTitle: { color: 'white', fontSize: 20, lineHeight: 25, fontWeight: '900' },
+  experienceEyebrow: { color: '#d4c0ff', fontSize: 10, fontWeight: '900', letterSpacing: 1.6 },
+  experienceHeading: { color: 'white', fontSize: 27, lineHeight: 33, fontWeight: '900', letterSpacing: -.7, marginTop: 4 },
+  experienceAccent: { color: '#d4c0ff' },
+  experienceCopy: { color: '#dcd5eb', fontSize: 13, lineHeight: 20, marginTop: 6 },
+  experienceHighlights: { borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,.14)', marginTop: 8 },
+  experienceHighlight: { flexDirection: 'row', gap: 12, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,.14)', paddingVertical: 14 },
+  experienceHighlightText: { flex: 1, minWidth: 0, gap: 3 },
+  featureNumber: { color: '#d4c0ff', fontSize: 11, fontWeight: '900', letterSpacing: 1.2 },
+  featureTitle: { color: 'white', fontSize: 14, lineHeight: 19, fontWeight: '900' },
+  featureDescription: { color: '#d4cce5', fontSize: 12, lineHeight: 18, marginTop: 2 },
+
   artistIntro: { padding: 18, borderRadius: 18, borderWidth: 1, borderColor: '#e8e5ef', backgroundColor: 'white', gap: 8 },
-  artistIntroTitle: { color: '#071653', fontSize: 23, lineHeight: 28, fontWeight: '900', marginTop: 4 },
-  artistStats: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 3 },
-  artistStat: { flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 20, borderWidth: 1, borderColor: '#e8e5ef', backgroundColor: '#faf9fc', paddingHorizontal: 9, paddingVertical: 6 },
-  artistStatText: { color: '#5c6482', fontSize: 9 },
+  artistIntroTitle: { color: '#071653', fontSize: 23, lineHeight: 29, fontWeight: '900', marginTop: 4 },
+  artistStats: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
+  artistStat: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 20, borderWidth: 1, borderColor: '#e8e5ef', backgroundColor: '#faf9fc', paddingHorizontal: 11, paddingVertical: 7 },
+  artistStatText: { color: '#4f556e', fontSize: 11 },
   artistStatValue: { color: '#071653', fontWeight: '900' },
   artistIntroActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
-  artistScheduleButton: { minHeight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, borderRadius: 11, backgroundColor: '#6264b5', paddingHorizontal: 12 },
-  artistScheduleText: { color: 'white', fontSize: 10, fontWeight: '900' },
-  catalogSecondaryAction: { minHeight: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 11, borderWidth: 1, borderColor: '#e8e5ef', backgroundColor: 'white', paddingHorizontal: 12 },
-  catalogSecondaryActionText: { color: '#6264b5', fontSize: 10, fontWeight: '900' },
+  artistScheduleButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, borderRadius: 11, backgroundColor: '#5b21b6', paddingHorizontal: 14 },
+  artistScheduleText: { color: 'white', fontSize: 12, fontWeight: '900' },
+  catalogSecondaryAction: { minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 11, borderWidth: 1, borderColor: '#dcd5e8', backgroundColor: 'white', paddingHorizontal: 14 },
+  catalogSecondaryActionText: { color: '#5b21b6', fontSize: 12, fontWeight: '900' },
   artistFilters: { padding: 15, gap: 13, borderRadius: 22, borderWidth: 1, borderColor: '#e6e0ef', backgroundColor: 'white', shadowColor: '#39285c', shadowOpacity: 0.06, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 2 },
   artistFilterHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  artistGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 }, artistTile: { width: 142, alignItems: 'center', backgroundColor: '#fffdf2', borderRadius: 16, padding: 12, borderWidth: 1, borderColor: '#e7e0ed', gap: 7 }, artistTileGrid: { width: '48.2%', minHeight: 285 }, artistAvatarWrap: { width: 78, height: 78, borderRadius: 39, padding: 3, borderWidth: 1, borderColor: '#e8e5ef', backgroundColor: '#f7f4fa' }, artistPhoto: { width: '100%', height: '100%', borderRadius: 36, backgroundColor: '#d9cdea' }, artistPhotoFallback: { alignItems: 'center', justifyContent: 'center' }, artistInitial: { color: '#6d28d9', fontSize: 32, fontWeight: '900' }, artistTileName: { color: '#071653', fontSize: 14, lineHeight: 18, fontWeight: '900', textAlign: 'center' }, artistTileGenre: { overflow: 'hidden', maxWidth: '100%', borderRadius: 12, backgroundColor: '#f0ebff', color: '#6264b5', paddingHorizontal: 8, paddingVertical: 5, fontSize: 8, fontWeight: '800', textTransform: 'uppercase' }, artistDescription: { minHeight: 32, color: '#5c6482', fontSize: 9, lineHeight: 14, textAlign: 'center' }, artistCardStats: { width: '100%', flexDirection: 'row', alignItems: 'center', borderTopWidth: 1, borderTopColor: '#eeecf2', paddingTop: 9, marginTop: 2 }, artistCardStat: { flex: 1, alignItems: 'center', gap: 3 }, artistCardStatLabel: { color: '#5c6482', fontSize: 7, fontWeight: '800', letterSpacing: 0.7 }, artistCardStatValue: { color: '#071653', fontSize: 10, fontWeight: '900' }, artistCardStatDivider: { width: 1, height: 27, backgroundColor: '#e8e5ef' }, artistCardLink: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 'auto', paddingTop: 6 }, artistCardLinkText: { color: '#6264b5', fontSize: 10, fontWeight: '900' },
-  ticketSection: { backgroundColor: C.pale, paddingHorizontal: 20, paddingVertical: 32, gap: 10 }, ticketEyebrow: { color: '#6d28d9', fontSize: 9, fontWeight: '900', letterSpacing: 1.8 }, ticketHeading: { color: C.ink, fontSize: 25, lineHeight: 30, fontWeight: '900' }, ticketHeadingAccent: { color: '#7c3aed' }, ticketLead: { color: C.muted, fontSize: 10, lineHeight: 16, marginBottom: 6 }, stageDiagram: { height: 260, borderRadius: 20, backgroundColor: '#100d20', padding: 14, overflow: 'hidden', justifyContent: 'flex-end' }, stageEyebrow: { position: 'absolute', top: 14, left: 14, color: '#ddd6fe', fontSize: 8, fontWeight: '900', letterSpacing: 1.5 }, stageHint: { position: 'absolute', top: 29, left: 14, color: 'rgba(255,255,255,.55)', fontSize: 8 }, stageSvgWrap: { width: '100%', height: 178, marginBottom: 4 }, stageCaption: { alignSelf: 'center', color: 'rgba(255,255,255,.62)', fontSize: 7, fontWeight: '900', letterSpacing: 1.2 }, ticketInfoHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 6 }, ticketInfoTitle: { color: C.ink, fontSize: 15, fontWeight: '900' }, ticketInfoSubtitle: { color: C.muted, fontSize: 9, marginTop: 4 }, ticketIllustrationLabel: { color: C.muted, fontSize: 8, fontWeight: '800', letterSpacing: 1 }, ticketSelector: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 }, ticketTab: { width: '48%', minHeight: 44, borderRadius: 10, borderWidth: 1, borderColor: '#e5deed', backgroundColor: 'white', alignItems: 'flex-start', justifyContent: 'center', paddingHorizontal: 10 }, ticketTabActive: { backgroundColor: '#ede9fe', borderColor: '#c4b5fd' }, ticketTabLabel: { color: C.muted, fontSize: 10, fontWeight: '800' }, ticketTabLabelActive: { color: '#5b21b6' }, ticketExample: { backgroundColor: '#fffdfc', borderRadius: 16, borderWidth: 1, borderColor: '#e5deed', padding: 14, marginTop: 4 }, ticketName: { color: C.ink, fontSize: 19, fontWeight: '900', marginTop: 6 }, ticketPrice: { color: '#6d28d9', fontSize: 18, fontWeight: '900', marginTop: 3 }, ticketDivider: { height: 1, backgroundColor: '#eee8f4', marginVertical: 10 }, ticketSubheading: { color: C.muted, fontSize: 8, fontWeight: '900', letterSpacing: 1.2, marginBottom: 4 }, ticketZoneLabel: { color: '#5b21b6', fontSize: 10, fontWeight: '800', marginBottom: 11 }, ticketPerkRow: { flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 7 }, ticketPerk: { color: '#656078', fontSize: 10, flex: 1 }, ticketDisclaimer: { color: '#777087', fontSize: 9, lineHeight: 14, marginVertical: 8 },
-  reviewSection: { backgroundColor: C.nightSoft, paddingHorizontal: 20, paddingTop: 32, paddingBottom: 28 }, reviewHeading: { color: 'white', fontSize: 22, lineHeight: 27, fontWeight: '900', marginTop: 6 }, reviewHeadingAccent: { color: '#c4b5fd' }, reviewIntro: { color: 'rgba(255,255,255,.55)', fontSize: 10, lineHeight: 16, marginTop: 10, marginBottom: 14 }, reviewRail: { flexDirection: 'row', gap: 10, paddingRight: 20 }, reviewCard: { width: 260, minHeight: 125, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: 'rgba(255,255,255,.1)', backgroundColor: 'rgba(255,255,255,.04)' }, reviewCardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, reviewIndex: { color: 'rgba(255,255,255,.35)', fontSize: 10, fontWeight: '700' }, reviewStars: { flexDirection: 'row', alignItems: 'center', gap: 2 }, reviewQuote: { color: 'rgba(255,255,255,.75)', fontSize: 11, lineHeight: 17, marginTop: 11 }, reviewPerson: { borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,.1)', paddingTop: 8, marginTop: 10, flexDirection: 'row', alignItems: 'center', gap: 9 }, reviewAvatar: { width: 28, height: 28, borderRadius: 14, backgroundColor: '#c4b5fd', alignItems: 'center', justifyContent: 'center' }, reviewInitial: { color: C.night, fontWeight: '900', fontSize: 11 }, reviewName: { color: 'white', fontSize: 10, fontWeight: '800' }, reviewCategory: { color: 'rgba(255,255,255,.45)', fontSize: 9, marginTop: 2 }, footer: { backgroundColor: '#071653', paddingHorizontal: 20, paddingTop: 22, paddingBottom: 24, gap: 22, borderTopWidth: 1, borderTopColor: 'rgba(200,183,219,.2)' }, footerArtistRail: { gap: 20, paddingBottom: 16, borderBottomWidth: 1, borderBottomColor: 'rgba(200,183,219,.1)' }, footerArtistName: { color: 'rgba(200,183,219,.7)', fontSize: 9, fontWeight: '800', letterSpacing: 1.3, textTransform: 'uppercase' }, footerMain: { gap: 28 }, footerBrandColumn: { gap: 10 }, footerLogo: { width: 112, height: 49 }, footerCopy: { color: 'rgba(200,183,219,.72)', fontSize: 10, lineHeight: 17 }, footerSocials: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 5 }, footerSocial: { borderWidth: 1, borderColor: 'rgba(200,183,219,.2)', borderRadius: 8, paddingHorizontal: 9, paddingVertical: 6 }, footerSocialText: { color: '#c8b7db', fontSize: 8, fontWeight: '700' }, footerLinkColumns: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 }, footerColumn: { flex: 1, gap: 12 }, footerHeading: { color: '#fffdf2', fontSize: 10, fontWeight: '900', letterSpacing: 1.3 }, footerLink: { color: 'rgba(200,183,219,.78)', fontSize: 11, paddingVertical: 2 }, paymentHeading: { marginTop: 5 }, paymentMethods: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 }, paymentMethod: { color: '#fffdf2', backgroundColor: 'rgba(11,27,94,.5)', borderWidth: 1, borderColor: 'rgba(200,183,219,.2)', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4, fontSize: 8, fontWeight: '700' }, footerTrust: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 10, borderTopWidth: 1, borderTopColor: 'rgba(200,183,219,.1)', borderBottomWidth: 1, borderBottomColor: 'rgba(200,183,219,.1)', paddingVertical: 17 }, footerBottom: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }, footerCopyright: { flex: 1 }, footerBottomLinks: { flex: 1, alignItems: 'flex-end', gap: 5 }, footerLegal: { textAlign: 'right' },
-  loadingBox: { minHeight: 120, alignItems: 'center', justifyContent: 'center', gap: 10 }, emptyBox: { backgroundColor: 'white', borderWidth: 1, borderColor: '#e5deed', borderRadius: 16, padding: 18, gap: 7 }, emptyTitle: { color: C.ink, fontSize: 15, fontWeight: '900' }, retryButton: { alignSelf: 'flex-start', marginTop: 6, backgroundColor: '#ede9fe', borderRadius: 10, paddingHorizontal: 13, paddingVertical: 9 }, retryText: { color: '#5b21b6', fontSize: 10, fontWeight: '900' },
-  detailPoster: { width: '100%', height: 250, borderRadius: 17, backgroundColor: C.night }, backRow: { flexDirection: 'row', alignItems: 'center', gap: 3 }, backText: { color: '#6d28d9', fontWeight: '900', fontSize: 12, paddingVertical: 6 }, detailTitle: { color: C.ink, fontSize: 27, lineHeight: 32, fontWeight: '900' }, detailDescription: { color: C.muted, fontSize: 12, lineHeight: 19 }, detailInfo: { borderRadius: 14, backgroundColor: 'white', borderWidth: 1, borderColor: '#e5deed', padding: 14, gap: 10 }, detailInfoText: { color: C.ink, fontSize: 11, lineHeight: 17 }, detailTicket: { backgroundColor: 'white', borderWidth: 1, borderColor: '#e5deed', borderRadius: 13, padding: 13, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }, detailTicketName: { color: C.ink, fontSize: 13, fontWeight: '900' }, detailTicketPrice: { color: '#071653', fontSize: 13, fontWeight: '900' }, loadingScreen: { flex: 1, backgroundColor: C.pale, alignItems: 'center', justifyContent: 'center', gap: 10 },
+  artistGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  artistTile: { alignItems: 'center', backgroundColor: '#fffdf2', borderRadius: 16, padding: 13, borderWidth: 1, borderColor: '#e7e0ed', gap: 7 },
+  artistTileGrid: { minHeight: 295 },
+  artistAvatarWrap: { width: 78, height: 78, borderRadius: 39, padding: 3, borderWidth: 1, borderColor: '#e8e5ef', backgroundColor: '#f7f4fa' },
+  artistPhoto: { width: '100%', height: '100%', borderRadius: 36, backgroundColor: '#d9cdea' },
+  artistPhotoFallback: { alignItems: 'center', justifyContent: 'center' },
+  artistInitial: { color: '#5b21b6', fontSize: 32, fontWeight: '900' },
+  artistTileName: { color: '#071653', fontSize: 15, lineHeight: 20, fontWeight: '900', textAlign: 'center' },
+  artistTileGenre: { overflow: 'hidden', maxWidth: '100%', borderRadius: 12, backgroundColor: '#f0ebff', color: '#4d4f9b', paddingHorizontal: 9, paddingVertical: 5, fontSize: 10, fontWeight: '800', textTransform: 'uppercase' },
+  artistDescription: { minHeight: 34, color: '#525870', fontSize: 11, lineHeight: 16, textAlign: 'center' },
+  artistCardStats: { width: '100%', flexDirection: 'row', alignItems: 'center', borderTopWidth: 1, borderTopColor: '#eeecf2', paddingTop: 9, marginTop: 2 },
+  artistCardStat: { flex: 1, alignItems: 'center', gap: 3 },
+  artistCardStatLabel: { color: '#525870', fontSize: 9, fontWeight: '800', letterSpacing: 0.6 },
+  artistCardStatValue: { color: '#071653', fontSize: 11, fontWeight: '900' },
+  artistCardStatDivider: { width: 1, height: 27, backgroundColor: '#e8e5ef' },
+  artistCardLink: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 'auto', paddingTop: 6 },
+  artistCardLinkText: { color: '#5557a8', fontSize: 12, fontWeight: '900' },
+
+  ticketSection: { backgroundColor: C.pale, paddingVertical: 32 },
+  ticketEyebrow: { color: '#5b21b6', fontSize: 10, fontWeight: '900', letterSpacing: 1.6 },
+  ticketHeading: { color: C.ink, fontSize: 25, lineHeight: 30, fontWeight: '900' },
+  ticketHeadingAccent: { color: '#6d28d9' },
+  ticketLead: { color: C.muted, fontSize: 12, lineHeight: 18, marginBottom: 4 },
+  stageDiagram: { minHeight: 240, borderRadius: 20, backgroundColor: '#100d20', padding: 14, overflow: 'hidden', justifyContent: 'space-between', gap: 8 },
+  stageDiagramWide: { minHeight: 300, padding: 20 },
+  stageEyebrow: { color: '#ddd6fe', fontSize: 10, fontWeight: '900', letterSpacing: 1.5 },
+  stageHint: { color: '#dcd5eb', fontSize: 11 },
+  stageSvgWrap: { width: '100%', aspectRatio: 680 / 440, maxHeight: 220, alignSelf: 'center' },
+  stageCaption: { alignSelf: 'center', color: '#dcd5eb', fontSize: 10, fontWeight: '800', letterSpacing: 0.9, textAlign: 'center' },
+  ticketInfoHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 4 },
+  ticketInfoTitle: { color: C.ink, fontSize: 16, fontWeight: '900' },
+  ticketInfoSubtitle: { color: C.muted, fontSize: 11, marginTop: 3 },
+  ticketIllustrationLabel: { color: C.muted, fontSize: 10, fontWeight: '800', letterSpacing: 1 },
+  ticketSelector: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  ticketTab: { minHeight: 52, borderRadius: 10, borderWidth: 1, borderColor: '#e5deed', backgroundColor: 'white', alignItems: 'flex-start', justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 8 },
+  ticketTabActive: { backgroundColor: '#ede9fe', borderColor: '#c4b5fd' },
+  ticketTabLabel: { color: C.muted, fontSize: 12, fontWeight: '800' },
+  ticketTabLabelActive: { color: '#5b21b6' },
+  ticketExample: { backgroundColor: '#fffdfc', borderRadius: 16, borderWidth: 1, borderColor: '#e5deed', padding: 16, marginTop: 4 },
+  ticketName: { color: C.ink, fontSize: 20, fontWeight: '900', marginTop: 6 },
+  ticketPrice: { color: '#5b21b6', fontSize: 19, fontWeight: '900', marginTop: 3 },
+  ticketDivider: { height: 1, backgroundColor: '#eee8f4', marginVertical: 10 },
+  ticketSubheading: { color: C.muted, fontSize: 10, fontWeight: '900', letterSpacing: 1.1, marginBottom: 4 },
+  ticketZoneLabel: { color: '#5b21b6', fontSize: 12, fontWeight: '800', marginBottom: 11 },
+  ticketPerkRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 7 },
+  ticketPerk: { color: '#4d4760', fontSize: 12, flex: 1 },
+  ticketDisclaimer: { color: '#59536d', fontSize: 11, lineHeight: 16, marginVertical: 6 },
+
+  footer: { backgroundColor: '#071653', paddingTop: 24, paddingBottom: 28, borderTopWidth: 1, borderTopColor: 'rgba(200,183,219,.24)' },
+  footerArtistRail: { gap: 20, paddingBottom: 16, borderBottomWidth: 1, borderBottomColor: 'rgba(200,183,219,.16)' },
+  footerArtistName: { color: '#dfd6ee', fontSize: 11, fontWeight: '800', letterSpacing: 1.2, textTransform: 'uppercase' },
+  footerMain: { gap: 24 },
+  footerMainWide: { flexDirection: 'row', justifyContent: 'space-between', gap: 28 },
+  footerBrandColumn: { gap: 10 },
+  footerBrandColumnWide: { flex: 1.1 },
+  footerLogo: { width: 112, height: 49 },
+  footerCopy: { color: '#dfd6ee', fontSize: 12, lineHeight: 18 },
+  footerLinkColumns: { flexDirection: 'row', justifyContent: 'space-between', gap: 16, flex: 1 },
+  footerLinkColumnsNarrow: { flexDirection: 'column', gap: 20 },
+  footerColumn: { flex: 1, gap: 6 },
+  footerHeading: { color: '#fffdf2', fontSize: 11, fontWeight: '900', letterSpacing: 1.2, marginBottom: 4 },
+  footerLinkButton: { minHeight: 44, justifyContent: 'center' },
+  footerLink: { color: '#e9e2f5', fontSize: 12 },
+  paymentHeading: { marginTop: 8 },
+  paymentMethods: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  paymentMethod: { color: '#fffdf2', backgroundColor: 'rgba(11,27,94,.6)', borderWidth: 1, borderColor: 'rgba(200,183,219,.28)', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 5, fontSize: 10, fontWeight: '700' },
+  footerTrust: { borderTopWidth: 1, borderTopColor: 'rgba(200,183,219,.18)', borderBottomWidth: 1, borderBottomColor: 'rgba(200,183,219,.18)', paddingVertical: 14, alignItems: 'center' },
+  footerBottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  footerBottomNarrow: { flexDirection: 'column', alignItems: 'flex-start', gap: 6 },
+  footerCopyright: { flex: 1 },
+  footerBottomLinks: { flexDirection: 'row', gap: 16, alignItems: 'center' },
+  footerBottomLinksNarrow: { flexDirection: 'column', alignItems: 'flex-start', gap: 0 },
+  footerLegal: { textAlign: 'right' },
+
+  loadingBox: { minHeight: 120, alignItems: 'center', justifyContent: 'center', gap: 10 },
+  emptyBox: { backgroundColor: 'white', borderWidth: 1, borderColor: '#e5deed', borderRadius: 16, padding: 18, gap: 7 },
+  emptyTitle: { color: C.ink, fontSize: 16, fontWeight: '900' },
+  retryButton: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start', marginTop: 6, backgroundColor: '#ede9fe', borderRadius: 10, paddingHorizontal: 14 },
+  retryText: { color: '#5b21b6', fontSize: 12, fontWeight: '900' },
+  detailPoster: { width: '100%', height: 250, borderRadius: 17, backgroundColor: C.night },
+  backButtonTouch: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
+  backRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  backText: { color: '#5b21b6', fontWeight: '900', fontSize: 13 },
+  detailTitle: { color: C.ink, fontSize: 27, lineHeight: 33, fontWeight: '900' },
+  detailDescription: { color: C.muted, fontSize: 13, lineHeight: 20 },
+  detailInfo: { borderRadius: 14, backgroundColor: 'white', borderWidth: 1, borderColor: '#e5deed', padding: 14, gap: 10 },
+  detailInfoText: { color: C.ink, fontSize: 13, lineHeight: 19 },
+  detailTicket: { backgroundColor: 'white', borderWidth: 1, borderColor: '#e5deed', borderRadius: 13, padding: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  detailTicketName: { color: C.ink, fontSize: 14, fontWeight: '900' },
+  detailTicketPrice: { color: '#071653', fontSize: 14, fontWeight: '900' },
+  loadingScreen: { flex: 1, backgroundColor: C.pale, alignItems: 'center', justifyContent: 'center', gap: 10 },
 });
 
 const compactCardCatalogStyles = StyleSheet.create({
-  card: { width: '47%', borderRadius: 16 },
-  poster: { height: 140, padding: 10 },
-  status: { paddingHorizontal: 7, fontSize: 7 },
-  title: { fontSize: 13, lineHeight: 16 },
-  info: { padding: 10, gap: 5 },
-  infoLine: { fontSize: 8 },
+  card: { borderRadius: 16 },
+  poster: { height: 146, padding: 10 },
+  status: { paddingHorizontal: 8, fontSize: 9 },
+  title: { fontSize: 14, lineHeight: 18 },
+  info: { padding: 11, gap: 5 },
+  infoLine: { fontSize: 11, lineHeight: 15 },
   foot: { marginTop: 4, paddingTop: 6, gap: 4 },
-  priceLabel: { fontSize: 7 },
-  price: { fontSize: 11 },
-  genre: { paddingHorizontal: 6, paddingVertical: 4, fontSize: 7 },
+  priceLabel: { fontSize: 9 },
+  price: { fontSize: 12 },
+  genre: { paddingHorizontal: 7, paddingVertical: 4, fontSize: 10 },
 });
 

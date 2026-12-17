@@ -22,6 +22,7 @@ import { getApiErrorMessage } from "@/lib/apiError";
 import { formatEventDate } from "@/lib/format";
 import { resolveMediaUrl } from "@/lib/media";
 import type { Event } from "@/features/events/types";
+import { GENRES } from "@/features/events/genres";
 import { adminQueryDefaults, adminQueryKeys, fetchAdminArtistsList, fetchAdminEventList } from "@/features/admin/queries";
 import { useAuthStore } from "@/stores/authStore";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
@@ -106,6 +107,17 @@ export default function AdminEventsPage() {
   const [setlist, setSetlist] = useState<SetlistFormValue[]>([]);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const [genre, setGenre] = useState("");
+  const [customGenres, setCustomGenres] = useState<string[]>([]);
+  const [newGenreCategory, setNewGenreCategory] = useState("");
+  const genreOptions = useMemo(() => {
+    const categories = [
+      ...GENRES.map((item) => item.label),
+      ...events.flatMap((event) => (event.genre ?? "").split("/").map((item) => item.trim())),
+      ...customGenres,
+    ].filter(Boolean);
+    return [...new Map(categories.map((category) => [category.toLocaleLowerCase("id"), category])).values()];
+  }, [customGenres, events]);
   const [location, setLocation] = useState("");
   const [eventDate, setEventDate] = useState("");
   const [status, setStatus] = useState<"open" | "closed">("open");
@@ -144,6 +156,9 @@ export default function AdminEventsPage() {
     setSetlist([]);
     setTitle("");
     setDescription("");
+    setGenre("");
+    setCustomGenres([]);
+    setNewGenreCategory("");
     setLocation("");
     setEventDate("");
     setStatus("open");
@@ -183,6 +198,14 @@ export default function AdminEventsPage() {
     })));
     setTitle(event.title);
     setDescription(event.description);
+    const lineupGenres = savedPerformances
+      .map((performance) => artists.find((artist) => String(artist.id) === performance.artistId)?.genre?.trim())
+      .filter((value): value is string => Boolean(value));
+    setGenre(event.genre?.trim() || [...new Map(lineupGenres.map((value) => [value.toLocaleLowerCase("id"), value])).values()].join(" / "));
+    const savedGenres = (event.genre || [...new Map(lineupGenres.map((value) => [value.toLocaleLowerCase("id"), value])).values()].join(" / "))
+      .split("/").map((value) => value.trim()).filter(Boolean);
+    setCustomGenres(savedGenres.filter((value) => !GENRES.some((item) => matchesGenreValue(value, item.id))));
+    setNewGenreCategory("");
     setLocation(event.location);
     setEventDate(localDateTimeValue(event.event_date));
     setStatus(event.status);
@@ -199,6 +222,17 @@ export default function AdminEventsPage() {
         currentIndex === index ? { ...performance, ...values } : performance,
       ),
     );
+    if (values.artistId !== undefined) {
+      setGenre((currentGenre) => {
+        const nextPerformances = performances.map((performance, currentIndex) =>
+          currentIndex === index ? { ...performance, ...values } : performance,
+        );
+        const lineupGenres = nextPerformances
+          .map((performance) => artists.find((artist) => String(artist.id) === performance.artistId)?.genre?.trim())
+          .filter((value): value is string => Boolean(value));
+        return [...new Map(lineupGenres.map((value) => [value.toLocaleLowerCase("id"), value])).values()].join(" / ") || currentGenre;
+      });
+    }
   };
 
   const addPerformance = () => {
@@ -233,6 +267,7 @@ export default function AdminEventsPage() {
       const body = new FormData();
       body.append("title", title.trim());
       body.append("description", description.trim());
+      body.append("genre", genre.trim());
       body.append("location", location.trim());
       body.append("event_date", jakartaDateTimeIso(eventDate));
       body.append("status", status);
@@ -904,6 +939,58 @@ export default function AdminEventsPage() {
                   />
                 </label>
               </div>
+
+              <label className="block space-y-1.5">
+                <span className="text-xs font-medium text-[#d8d1c1]">Genre event</span>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {genreOptions.map((label) => {
+                    const checked = genre.split("/").map((item) => item.trim().toLocaleLowerCase("id")).includes(label.toLocaleLowerCase("id"));
+                    return (
+                      <label key={label} className={`flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border px-2.5 text-[11px] font-medium transition ${checked ? "border-[#c9a85e]/50 bg-[#c9a85e]/10 text-[#dfc786]" : "border-white/[0.08] text-[#aaa69b] hover:bg-white/[0.04]"}`}>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => setGenre((current) => {
+                            const selected = current.split("/").map((item) => item.trim()).filter(Boolean);
+                            const next = selected.some((item) => item.toLocaleLowerCase("id") === label.toLocaleLowerCase("id"))
+                              ? selected.filter((item) => item.toLocaleLowerCase("id") !== label.toLocaleLowerCase("id"))
+                              : [...selected, label];
+                            return next.join(" / ");
+                          })}
+                          className="accent-[#c9a85e]"
+                        />
+                        {label}
+                      </label>
+                    );
+                  })}
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    value={newGenreCategory}
+                    onChange={(event) => setNewGenreCategory(event.target.value)}
+                    maxLength={50}
+                    placeholder="Nama kategori baru"
+                    className={`${field} h-10 flex-1 text-xs`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const category = newGenreCategory.trim();
+                      if (!category) return;
+                      const exists = genreOptions.some((item) => item.toLocaleLowerCase("id") === category.toLocaleLowerCase("id"));
+                      if (exists) return;
+                      setCustomGenres((current) => [...current, category]);
+                      setGenre((current) => [...current.split("/").map((item) => item.trim()).filter(Boolean), category].join(" / "));
+                      setNewGenreCategory("");
+                    }}
+                    disabled={!newGenreCategory.trim()}
+                    className="h-10 shrink-0 rounded-xl border border-[#c9a85e]/30 px-3 text-xs font-semibold text-[#dfc786] transition hover:bg-[#c9a85e]/10 disabled:opacity-40"
+                  >
+                    Tambah kategori
+                  </button>
+                </div>
+                <span className="block text-[10px] leading-5 text-[#817a6a]">Pilih satu atau beberapa kategori. Pilihan awal mengikuti genre artis lineup.</span>
+              </label>
 
               <label className="block space-y-1.5">
                 <span className="text-xs font-medium text-[#d8d1c1]">Deskripsi</span>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowDown, ArrowRight, CalendarDays, Check, ChevronDown, Clock, MapPin, Music2, Search, Star, X } from "lucide-react";
@@ -10,26 +10,10 @@ import { MobileNav } from "@/components/layout/MobileNav";
 import { fetchArtists } from "@/features/artists/api";
 import type { Artist } from "@/features/artists/types";
 import { fetchEvents } from "@/features/events/api";
-import { matchesEventGenre } from "@/features/events/genres";
+import { getEventGenreOptions, matchesEventGenre } from "@/features/events/genres";
 import type { Event } from "@/features/events/types";
 import { formatCurrency, formatEventDate, formatEventTime } from "@/lib/format";
-import { resolveMediaUrl } from "@/lib/media";
-
-const GENRES = [
-  { id: "pop", label: "Pop", tone: "from-fuchsia-950/90" },
-  { id: "rock", label: "Rock & Indie", tone: "from-slate-950/90" },
-  { id: "kpop", label: "K-Pop", tone: "from-violet-950/90" },
-  { id: "hiphop", label: "Hip-Hop & Rap", tone: "from-rose-950/90" },
-  { id: "rnb", label: "R&B & Soul", tone: "from-pink-950/90" },
-  { id: "edm", label: "EDM & Electronic", tone: "from-indigo-950/90" },
-  { id: "jazz", label: "Jazz & Blues", tone: "from-amber-950/90" },
-  { id: "metal", label: "Metal & Punk", tone: "from-zinc-950/90" },
-  { id: "folk", label: "Folk & Country", tone: "from-orange-950/90" },
-  { id: "reggae", label: "Reggae", tone: "from-emerald-950/90" },
-  { id: "classical", label: "Klasik", tone: "from-blue-950/90" },
-  { id: "dangdut", label: "Dangdut", tone: "from-yellow-950/90" },
-  { id: "festival", label: "Festival", tone: "from-teal-950/90" },
-];
+import { resolveMediaUrl, shouldBypassImageOptimization } from "@/lib/media";
 
 function getLowestPrice(event: Event): number | null {
   if (event.ticket_categories?.length) return Math.min(...event.ticket_categories.map((ticket) => ticket.price));
@@ -101,6 +85,7 @@ export default function LandingPage() {
     return () => { active = false; };
   }, []);
 
+  const genreOptions = useMemo(() => getEventGenreOptions(events), [events]);
   const artistNames = event?.artist_names?.length ? event.artist_names : ["NIKI", "Hindia", "Reality Club"];
   const lineup = event?.artists_list?.length
     ? event.artists_list.map((artist, index) => ({
@@ -196,15 +181,15 @@ export default function LandingPage() {
       <section aria-label="Jelajahi berdasarkan genre" className="bg-[#f2effb] px-5 py-14 text-[#171329] sm:px-10 sm:py-16">
         <div className="mx-auto max-w-7xl">
           <div className="mb-6 flex flex-wrap items-end justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-[.24em] text-violet-700">Pilih suasana</p><h2 className="mt-2 text-3xl font-black sm:text-4xl">Jelajahi berdasarkan genre</h2><p className="mt-2 text-sm text-[#656078]">Temukan konser yang cocok dengan musik favoritmu.</p></div>
-          {GENRES.length > 5 ? <button type="button" onClick={() => setShowAllGenres((showAll) => !showAll)} aria-expanded={showAllGenres} className="inline-flex items-center gap-2 py-2 text-sm font-semibold text-violet-800 transition-colors hover:text-violet-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-2">{showAllGenres ? "Tampilkan lebih sedikit" : "Lihat semua genre"}<ChevronDown className={`h-4 w-4 transition-transform ${showAllGenres ? "rotate-180" : ""}`} /></button> : null}
+          {genreOptions.length > 5 ? <button type="button" onClick={() => setShowAllGenres((showAll) => !showAll)} aria-expanded={showAllGenres} className="inline-flex items-center gap-2 py-2 text-sm font-semibold text-violet-800 transition-colors hover:text-violet-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-2">{showAllGenres ? "Tampilkan lebih sedikit" : "Lihat semua genre"}<ChevronDown className={`h-4 w-4 transition-transform ${showAllGenres ? "rotate-180" : ""}`} /></button> : null}
           </div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-            {GENRES.slice(0, showAllGenres ? GENRES.length : 5).map((genre, index) => {
+            {genreOptions.slice(0, showAllGenres ? genreOptions.length : 5).map((genre, index) => {
               const art = events.find((item) => matchesEventGenre(item, genre.id, artists)) || events[index];
               const image = resolveMediaUrl(art?.poster || "");
               const count = events.filter((item) => matchesEventGenre(item, genre.id, artists)).length;
               return <button key={genre.id} type="button" onClick={() => selectGenre(genre.id)} className="group relative isolate min-h-32 overflow-hidden rounded-2xl bg-[#211634] text-left text-white transition hover:-translate-y-1 hover:shadow-xl sm:min-h-40">
-                <Image src={image} alt="" fill sizes="(max-width: 768px) 45vw, 16vw" className="-z-20 object-cover opacity-65 transition duration-700 group-hover:scale-110" />
+                <Image src={image} alt="" fill unoptimized={shouldBypassImageOptimization(image)} sizes="(max-width: 768px) 45vw, 16vw" className="-z-20 object-cover opacity-65 transition duration-700 group-hover:scale-110" />
                 <span className={`absolute inset-0 -z-10 bg-gradient-to-br ${genre.tone} via-[#1d1530]/55 to-transparent`} />
                 <span className="absolute bottom-3 left-3 right-3"><span className="mb-2 flex h-8 w-8 items-center justify-center rounded-xl border border-white/20 bg-white/10 backdrop-blur"><Music2 className="h-4 w-4"/></span><span className="block text-sm font-extrabold">{genre.label}</span><span className="mt-0.5 block text-[9px] font-medium text-white/65">{count} konser</span></span>
               </button>;
@@ -216,7 +201,7 @@ export default function LandingPage() {
       <section id="concert-events" aria-label="Event konser" className="scroll-mt-24 bg-[#fffdfc] px-5 py-14 text-[#171329] sm:px-10 sm:py-16">
         <div className="mx-auto max-w-7xl">
           <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-            <div><p className="text-xs font-bold uppercase tracking-[.24em] text-violet-700">Konser pilihan</p><h2 className="mt-2 text-3xl font-black sm:text-4xl">{selectedGenre === "all" ? "Event konser" : `Konser ${GENRES.find((genre) => genre.id === selectedGenre)?.label}`}</h2><p className="mt-2 text-sm text-[#656078]">Pilih event dan amankan tiketmu.</p></div>
+            <div><p className="text-xs font-bold uppercase tracking-[.24em] text-violet-700">Konser pilihan</p><h2 className="mt-2 text-3xl font-black sm:text-4xl">{selectedGenre === "all" ? "Event konser" : `Konser ${genreOptions.find((genre) => genre.id === selectedGenre)?.label}`}</h2><p className="mt-2 text-sm text-[#656078]">Pilih event dan amankan tiketmu.</p></div>
             <div className="flex items-center gap-3"><button type="button" onClick={() => setSelectedGenre("all")} className={`rounded-full px-3.5 py-2 text-xs font-bold transition ${selectedGenre === "all" ? "bg-violet-100 text-violet-800" : "border border-[#ddd4e9] bg-white text-[#777087] hover:border-violet-300 hover:text-violet-800"}`}>Semua Genre</button><Link href="/events" className="inline-flex items-center gap-2 text-sm font-bold text-violet-800 transition hover:text-violet-600">Lihat semua <ArrowRight className="h-4 w-4"/></Link></div>
           </div>
           <label className="mb-6 flex min-h-12 max-w-2xl items-center gap-3 rounded-xl border border-[#e4deec] bg-[#f8f6fb] px-3.5 transition focus-within:border-violet-600 focus-within:ring-4 focus-within:ring-violet-600/15">
@@ -236,7 +221,7 @@ export default function LandingPage() {
               const price = getLowestPrice(item);
               const poster = resolveMediaUrl(item.poster || "");
               return <Link key={item.id} href={`/events/${item.id}`} className="group flex h-full flex-col overflow-hidden rounded-2xl border border-[#e3deed] bg-white transition duration-300 hover:-translate-y-1 hover:border-[#aa8fd0] hover:shadow-[0_22px_50px_-35px_rgba(19,12,50,.45)]">
-                <div className="relative aspect-[1.45] overflow-hidden bg-[#17112b]"><Image src={poster} alt={item.title} fill sizes="(max-width: 768px) 90vw, 25vw" className="object-cover transition duration-700 group-hover:scale-105"/><div className="absolute inset-0 bg-gradient-to-t from-[#0b0820]/90 via-transparent to-[#0b0820]/10"/><span className="absolute left-3 top-3 rounded-full bg-emerald-300/90 px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-emerald-950">Tiket tersedia</span><div className="absolute inset-x-4 bottom-4 text-white"><p className="line-clamp-2 text-[10px] font-semibold uppercase tracking-[.14em] text-white/75">{item.artist_names?.join(", ") || item.artists_list?.map((artist) => artist.name).join(", ") || item.artists?.name || "Live music"}</p><h3 className="mt-1 line-clamp-2 text-lg font-extrabold leading-tight">{item.title}</h3></div></div>
+                <div className="relative aspect-[1.45] overflow-hidden bg-[#17112b]"><Image src={poster} alt={item.title} fill unoptimized={shouldBypassImageOptimization(item.poster)} sizes="(max-width: 768px) 90vw, 25vw" className="object-cover transition duration-700 group-hover:scale-105"/><div className="absolute inset-0 bg-gradient-to-t from-[#0b0820]/90 via-transparent to-[#0b0820]/10"/><span className="absolute left-3 top-3 rounded-full bg-emerald-300/90 px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-emerald-950">Tiket tersedia</span><div className="absolute inset-x-4 bottom-4 text-white"><p className="line-clamp-2 text-[10px] font-semibold uppercase tracking-[.14em] text-white/75">{item.artist_names?.join(", ") || item.artists_list?.map((artist) => artist.name).join(", ") || item.artists?.name || "Live music"}</p><h3 className="mt-1 line-clamp-2 text-lg font-extrabold leading-tight">{item.title}</h3></div></div>
                 <div className="flex flex-1 flex-col p-4"><div className="flex items-center gap-2 text-xs text-[#625d73]"><CalendarDays className="h-3.5 w-3.5 shrink-0 text-violet-700"/><span>{formatEventDate(item.event_date, { day: "numeric", month: "short", year: "numeric" })}</span></div><p className="mt-2 flex items-center gap-2 text-xs text-[#625d73]"><MapPin className="h-3.5 w-3.5 shrink-0 text-violet-700"/><span className="truncate">{item.venue || item.location}</span></p><p className="mt-2 flex items-center gap-2 text-xs text-[#625d73]"><Clock className="h-3.5 w-3.5 shrink-0 text-violet-700"/><span>Mulai {item.start_time || formatEventTime(item.event_date)} WIB</span></p><div className="mt-auto flex items-end justify-between gap-3 border-t border-[#eee8f4] pt-3 mt-4"><div><p className="text-[9px] font-bold uppercase tracking-[.14em] text-[#777087]">Harga mulai</p><p className="mt-0.5 text-sm font-extrabold text-[#071653]">{price == null ? "Cek detail" : formatCurrency(price)}</p></div>{item.genre ? <span className="rounded-lg border border-[#e4d9f0] bg-[#f2ebfa] px-2.5 py-1.5 text-[9px] font-bold text-[#624589]">{item.genre}</span> : null}</div></div>
               </Link>;
             })}

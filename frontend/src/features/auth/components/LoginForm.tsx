@@ -10,6 +10,7 @@ import { loginSchema, type LoginFormValues } from "@/features/auth/schemas/auth.
 import { loginUser } from "@/features/auth/api";
 import { getApiErrorMessage } from "@/lib/apiError";
 import { useAuthStore } from "@/stores/authStore";
+import { hasAdminAccess } from "@/features/auth/types";
 
 export default function LoginForm() {
   const router = useRouter();
@@ -32,7 +33,7 @@ export default function LoginForm() {
     try {
       const result = await loginUser(values);
       setAuth(result.user, result.token);
-      router.replace(["staff", "admin", "super_admin"].includes(result.user.role) ? "/admin" : "/home");
+      router.replace(hasAdminAccess(result.user.role) ? "/admin" : "/home");
     } catch (error: unknown) {
       setServerError(
         getApiErrorMessage(error, "Login gagal. Silakan periksa email dan password."),

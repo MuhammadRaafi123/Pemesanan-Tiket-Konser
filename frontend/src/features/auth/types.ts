@@ -4,6 +4,10 @@ export type UserRole =
   | "admin"
   | "super_admin";
 
+export function hasAdminAccess(role: UserRole): boolean {
+  return role === "staff" || role === "admin" || role === "super_admin";
+}
+
 export interface User {
   id: number;
   name: string;

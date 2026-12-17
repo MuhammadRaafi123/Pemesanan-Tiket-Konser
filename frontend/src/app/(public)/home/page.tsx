@@ -27,8 +27,9 @@ import { MobileNav } from "@/components/layout/MobileNav";
 import { Loading } from "@/components/shared/Loading";
 import { fetchEvents } from "@/features/events/api";
 import type { Event } from "@/features/events/types";
+import { getEventGenreOptions, matchesEventGenre } from "@/features/events/genres";
 import { formatCurrency, formatEventDate, formatEventTime } from "@/lib/format";
-import { resolveMediaUrl } from "@/lib/media";
+import { resolveMediaUrl, shouldBypassImageOptimization } from "@/lib/media";
 import { useAuthStore } from "@/stores/authStore";
 
 type DateFilter = "all" | "week" | "month";
@@ -37,21 +38,27 @@ type SortOption = "popular" | "date" | "price";
 const HOME_EVENTS_CACHE_KEY = "tixora:home-events:v1";
 const HOME_EVENTS_CACHE_TTL = 60 * 1000;
 
-const GENRES = [
-  { value: "pop", label: "Pop", tone: "from-fuchsia-950/90" },
-  { value: "rock", label: "Rock & Indie", tone: "from-slate-950/90" },
-  { value: "kpop", label: "K-Pop", tone: "from-violet-950/90" },
-  { value: "hiphop", label: "Hip-Hop & Rap", tone: "from-rose-950/90" },
-  { value: "rnb", label: "R&B & Soul", tone: "from-pink-950/90" },
-  { value: "edm", label: "EDM & Electronic", tone: "from-indigo-950/90" },
-  { value: "jazz", label: "Jazz & Blues", tone: "from-amber-950/90" },
-  { value: "metal", label: "Metal & Punk", tone: "from-zinc-950/90" },
-  { value: "folk", label: "Folk & Country", tone: "from-orange-950/90" },
-  { value: "reggae", label: "Reggae", tone: "from-emerald-950/90" },
-  { value: "classical", label: "Klasik", tone: "from-blue-950/90" },
-  { value: "dangdut", label: "Dangdut", tone: "from-yellow-950/90" },
-  { value: "festival", label: "Festival", tone: "from-teal-950/90" },
+const fallbackTickets = [
+  { name: "Regular", price: 450000, perks: ["Akses area regular", "E-ticket digital", "Free standing"] },
+  { name: "Festival", price: 850000, perks: ["Akses festival floor", "Fast lane entry", "Exclusive wristband"] },
+  { name: "VIP", price: 1650000, perks: ["Zona dekat panggung", "Dedicated entrance", "Merchandise eksklusif"] },
+  { name: "VVIP", price: 2850000, perks: ["Premium viewing deck", "Lounge & refreshments", "Meet & greet session"] },
 ];
+
+function getTicketZone(name: string, index: number) {
+  const normalized = name.toLowerCase();
+  if (/vvip|diamond|soundcheck|meet/.test(normalized)) return { index: 3, label: "Zona premium, paling dekat dengan panggung" };
+  if (/vip|platinum|gold/.test(normalized)) return { index: 2, label: "Zona VIP di sisi depan panggung" };
+  if (/festival|pit|standing/.test(normalized)) return { index: 1, label: "Festival floor, tepat di depan panggung" };
+  if (/regular|reguler|tribune|tribun|silver/.test(normalized)) return { index: 0, label: "Area reguler di sisi kiri panggung" };
+  const zones = [
+    "Area reguler di sisi kiri panggung",
+    "Festival floor, tepat di depan panggung",
+    "Zona VIP di sisi depan panggung",
+    "Zona premium, paling dekat dengan panggung",
+  ];
+  return { index: index % zones.length, label: zones[index % zones.length] };
+}
 
 function isEventList(value: unknown): value is Event[] {
   return Array.isArray(value) && value.every((event: unknown) =>
@@ -129,21 +136,7 @@ function getCity(event: Event): string {
 }
 
 function matchesGenre(event: Event, genre: string): boolean {
-  if (genre === "all") return true;
-  const value = `${event.genre || ""} ${event.artists?.genre || ""} ${event.artists_list?.map((artist) => artist.genre || "").join(" ") || ""}`.toLowerCase();
-  if (genre === "rock") return value.includes("rock") || value.includes("indie");
-  if (genre === "kpop") return value.includes("k-pop") || value.includes("kpop") || value.includes("korean");
-  if (genre === "edm") return value.includes("edm") || value.includes("electronic") || value.includes("dance");
-  if (genre === "hiphop") return value.includes("hip-hop") || value.includes("hip hop") || value.includes("hiphop") || value.includes("rap");
-  if (genre === "rnb") return value.includes("r&b") || value.includes("rnb") || value.includes("rhythm and blues") || value.includes("soul");
-  if (genre === "jazz") return value.includes("jazz") || value.includes("blues");
-  if (genre === "metal") return value.includes("metal") || value.includes("punk") || value.includes("hardcore");
-  if (genre === "folk") return value.includes("folk") || value.includes("country") || value.includes("bluegrass");
-  if (genre === "reggae") return value.includes("reggae") || value.includes("ska") || value.includes("dancehall");
-  if (genre === "classical") return value.includes("classical") || value.includes("klasik") || value.includes("orchestra") || value.includes("orchestral");
-  if (genre === "dangdut") return value.includes("dangdut");
-  if (genre === "festival") return value.includes("festival");
-  return value.includes(genre);
+  return matchesEventGenre(event, genre);
 }
 
 function eventHref(event: Event, isMember: boolean): string {
@@ -162,7 +155,7 @@ function DiscoveryCard({ event, isMember }: { event: Event; isMember: boolean })
     >
       <div className="relative aspect-[1.55] overflow-hidden bg-[#17112b]">
         {poster ? (
-          <Image src={poster} alt={event.title} fill sizes="(max-width: 768px) 90vw, 32vw" className="object-cover transition duration-700 group-hover:scale-105" />
+          <Image src={poster} alt={event.title} fill unoptimized={shouldBypassImageOptimization(event.poster)} sizes="(max-width: 768px) 90vw, 32vw" className="object-cover transition duration-700 group-hover:scale-105" />
         ) : (
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_70%_20%,rgba(192,132,252,.5),transparent_35%),linear-gradient(135deg,#17112b,#43306c)]" />
         )}
@@ -237,12 +230,19 @@ export default function HomePage() {
   const [dateFilter, setDateFilter] = useState<DateFilter>("all");
   const [sortBy, setSortBy] = useState<SortOption>("popular");
   const [upcomingWindow, setUpcomingWindow] = useState<DateFilter>("week");
-  const [showAllGenres, setShowAllGenres] = useState(false);
+  const [selectedTicketName, setSelectedTicketName] = useState<string | null>(null);
 
+
+  const tickets = fallbackTickets;
+  const selectedTicket = tickets.find((ticket) => ticket.name === selectedTicketName) || tickets[0];
+  const selectedTicketIndex = Math.max(0, tickets.findIndex((ticket) => ticket.name === selectedTicket?.name));
+  const selectedZone = selectedTicket ? getTicketZone(selectedTicket.name, selectedTicketIndex) : getTicketZone("Regular", 0);
+
+  const genreOptions = useMemo(() => getEventGenreOptions(events), [events]);
   const cities = useMemo(() => [...new Set(events.map(getCity).filter(Boolean))].sort((a, b) => a.localeCompare(b, "id")), [events]);
   const genreSummaries = useMemo(
-    () => GENRES.map((item, index) => {
-      const matchingEvents = events.filter((event) => matchesGenre(event, item.value));
+    () => genreOptions.map((item, index) => {
+      const matchingEvents = events.filter((event) => matchesGenre(event, item.id));
       const imageEvent = matchingEvents[0] || events[index];
       return {
         genre: item,
@@ -250,7 +250,7 @@ export default function HomePage() {
         image: resolveMediaUrl(imageEvent?.poster || ""),
       };
     }),
-    [events],
+    [events, genreOptions],
   );
   const featuredEvents = useMemo(() => {
     const activeEvents = events.filter((event) => event.status === "open");
@@ -337,7 +337,6 @@ export default function HomePage() {
           <Image src="/backround.png" alt="" fill priority sizes="100vw" className="home-header-drift -z-20 object-cover object-[center_42%] opacity-85" />
           <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#071331]/90 via-[#17102d]/52 to-[#17102d]/10" />
           <div className="absolute inset-0 -z-10 bg-gradient-to-t from-[#071331]/45 via-transparent to-[#071331]/10" />
-          <div className="absolute inset-0 -z-10 bg-[linear-gradient(to_right,rgba(255,255,255,.04)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,.04)_1px,transparent_1px)] bg-[size:3rem_3rem] [mask-image:linear-gradient(to_right,#000,transparent_88%)]" />
           <div aria-hidden="true" className="absolute -right-20 top-0 -z-10 h-[28rem] w-[45rem] rounded-full bg-[#8b5cf6]/15 blur-[110px]" />
           <div className="mx-auto grid max-w-7xl items-center gap-8 px-5 py-10 sm:px-8 sm:py-14 lg:grid-cols-[.88fr_1.12fr] lg:gap-12 lg:py-16">
 
@@ -397,7 +396,7 @@ export default function HomePage() {
               <label className="flex min-h-12 items-center gap-2.5 rounded-xl border border-[#e4deec] bg-[#f8f6fb] px-3.5 text-xs">
                 <Music2 className="h-4 w-4 shrink-0 text-[#6264b5]" /><span className="sr-only">Pilih genre</span>
                 <select value={genre} onChange={(event) => { setGenre(event.target.value); showFilteredResults(); }} className="w-full bg-transparent font-semibold outline-none">
-                  <option value="all">Semua genre</option>{GENRES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+                  <option value="all">Semua genre</option>{genreOptions.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
                 </select>
               </label>
               <label className="flex min-h-12 items-center gap-2.5 rounded-xl border border-[#e4deec] bg-[#f8f6fb] px-3.5 text-xs">
@@ -415,8 +414,8 @@ export default function HomePage() {
             </div>
             <div className="mt-4 flex flex-wrap items-center gap-2">
               <span className="mr-1 text-[10px] font-bold uppercase tracking-wider text-[#858091]">Genre cepat</span>
-              {GENRES.map((item) => (
-                <button key={item.value} type="button" onClick={() => { setGenre(genre === item.value ? "all" : item.value); showFilteredResults(); }} className={`rounded-full px-3 py-1.5 text-[10px] font-bold transition ${genre === item.value ? "bg-[#071653] text-white" : "bg-[#efebf5] text-[#5c5570] hover:bg-[#e4dced]"}`}>
+              {genreOptions.map((item) => (
+                <button key={item.id} type="button" onClick={() => { setGenre(genre === item.id ? "all" : item.id); showFilteredResults(); }} className={`rounded-full px-3 py-1.5 text-[10px] font-bold transition ${genre === item.id ? "bg-[#071653] text-white" : "bg-[#efebf5] text-[#5c5570] hover:bg-[#e4dced]"}`}>
                   {item.label}
                 </button>
               ))}
@@ -427,11 +426,11 @@ export default function HomePage() {
 
         <section className="mx-auto mt-14 max-w-7xl px-5 sm:px-8">
           <SectionTitle eyebrow="Pilih suasana" title="Jelajahi berdasarkan genre" detail="Temukan panggung yang sesuai dengan musik favoritmu." />
-          <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            {genreSummaries.slice(0, showAllGenres ? GENRES.length : 6).map(({ genre: item, count, image }) => {
+          <div className="mt-5 flex snap-x snap-mandatory gap-3 overflow-x-auto pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {genreSummaries.map(({ genre: item, count, image }) => {
               return (
-                <button key={item.value} type="button" onClick={() => applyGenre(item.value)} className="group relative isolate min-h-32 overflow-hidden rounded-2xl bg-[#211634] text-left text-white transition hover:-translate-y-1 hover:shadow-xl sm:min-h-40">
-                  {image ? <Image src={image} alt="" fill sizes="(max-width: 768px) 45vw, 16vw" className="-z-20 object-cover opacity-65 transition duration-700 group-hover:scale-110" /> : null}
+                <button key={item.id} type="button" onClick={() => applyGenre(item.id)} className="group relative isolate min-h-32 w-[42vw] shrink-0 snap-start overflow-hidden rounded-2xl bg-[#211634] text-left text-white transition hover:-translate-y-1 hover:shadow-xl sm:min-h-40 sm:w-52 lg:w-48">
+                  {image ? <Image src={image} alt="" fill unoptimized={shouldBypassImageOptimization(image)} sizes="(max-width: 768px) 45vw, 16vw" className="-z-20 object-cover opacity-65 transition duration-700 group-hover:scale-110" /> : null}
                   <span className={`absolute inset-0 -z-10 bg-gradient-to-br ${item.tone} via-[#1d1530]/55 to-transparent`} />
                   <span className="absolute bottom-3 left-3 right-3">
                     <span className="mb-2 flex h-8 w-8 items-center justify-center rounded-xl border border-white/20 bg-white/10 backdrop-blur"><Music2 className="h-4 w-4" /></span>
@@ -442,19 +441,6 @@ export default function HomePage() {
               );
             })}
           </div>
-          {GENRES.length > 6 ? (
-            <div className="mt-5 flex justify-center">
-              <button
-                type="button"
-                onClick={() => setShowAllGenres((current) => !current)}
-                aria-expanded={showAllGenres}
-                className="inline-flex items-center gap-2 rounded-full border border-[#ded5e9] bg-white px-4 py-2.5 text-xs font-bold text-[#624589] shadow-sm transition hover:border-[#bda9d5] hover:bg-[#faf8fc]"
-              >
-                {showAllGenres ? "Lihat lebih sedikit" : "Lihat lebih banyak"}
-                <ChevronRight className={`h-4 w-4 transition-transform ${showAllGenres ? "-rotate-90" : "rotate-90"}`} />
-              </button>
-            </div>
-          ) : null}
         </section>
 
         <section id="filtered-results" className="mx-auto mt-8 max-w-7xl scroll-mt-24 px-5 sm:px-8">
@@ -503,23 +489,97 @@ export default function HomePage() {
           ) : <EmptyEvents />}
         </section>
 
-        <section className="mx-auto mt-16 max-w-7xl px-5 sm:px-8">
-          <div className="grid gap-3 rounded-3xl bg-[#211634] p-5 text-white sm:grid-cols-2 sm:p-7 lg:grid-cols-4">
-            <PlatformFeature icon={Zap} title="E-ticket digital" text="Akses tiket dari halaman akunmu." />
-            <PlatformFeature icon={Ticket} title="Pilihan kategori" text="Bandingkan jenis tiket yang tersedia." />
-            <PlatformFeature icon={ShieldCheck} title="Pembayaran tercatat" text="Pantau status transaksi dan pesanan." />
-            <PlatformFeature icon={Check} title="Status real-time" text="Lihat pembaruan status tiketmu." />
+        <section id="ticket-zones" className="bg-[#f2effb] px-5 py-16 text-[#171329] sm:px-10 sm:py-24">
+        <div className="mx-auto max-w-7xl">
+          <div className="mb-9 flex flex-wrap items-end justify-between gap-5">
+            <div><p className="text-xs font-bold uppercase tracking-[.24em] text-violet-700">Pilih pengalamanmu</p><h2 className="mt-3 text-3xl font-black tracking-tight sm:text-5xl">Panggung &amp; harga tiket<span className="text-violet-600">.</span></h2></div>
+            <p className="max-w-sm text-sm leading-6 text-[#656078]">Ilustrasi area panggung dan contoh kategori tiket. Kategori serta harga aktual bisa berbeda pada setiap event.</p>
+          </div>
+          <div className="grid items-center gap-8 lg:grid-cols-[1.05fr_.95fr] lg:gap-12">
+            <div className="relative flex min-h-[390px] flex-col items-center justify-center overflow-hidden rounded-3xl border border-[#e4e1e8] bg-[radial-gradient(ellipse_at_50%_30%,#ffffff,#eeedf1_72%)] p-5 sm:min-h-[470px] sm:p-8">
+              <div aria-hidden className="absolute inset-x-0 top-0 h-48 bg-[radial-gradient(ellipse_at_50%_0%,rgba(255,255,255,.9),transparent_70%)]" />
+              <div className="absolute left-5 top-5 z-10"><p className="text-[10px] font-black uppercase tracking-[.2em] text-[#645d70]">3D stage view</p><p className="mt-1 text-[9px] text-[#777180]">Animasi 360 derajat; arahkan kursor untuk jeda</p></div>
+              <div className="stage-3d-scene relative mt-8 flex h-[280px] w-full max-w-[480px] items-center justify-center sm:h-[320px]" role="img" aria-label="Ilustrasi panggung konser isometrik dengan layar, rig lampu, dan area penonton">
+                <div className="stage-3d-turn w-full">
+                  <svg viewBox="0 0 680 440" className="h-auto w-full overflow-visible drop-shadow-[0_28px_28px_rgba(0,0,0,.5)]" aria-hidden="true">
+                    <defs>
+                      <linearGradient id="stageFloor" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#47365d"/><stop offset=".55" stopColor="#251b34"/><stop offset="1" stopColor="#110d1c"/></linearGradient>
+                      <linearGradient id="stageDeck" x1="0" y1="0" x2="0" y2="1"><stop stopColor="#725493"/><stop offset="1" stopColor="#21172e"/></linearGradient>
+                      <linearGradient id="stageScreen" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#efdcff"/><stop offset=".45" stopColor="#a35dff"/><stop offset="1" stopColor="#3a1f62"/></linearGradient>
+                      <linearGradient id="stageBeam" x1="0" y1="0" x2="0" y2="1"><stop stopColor="#d8c1ff" stopOpacity=".5"/><stop offset="1" stopColor="#a78bfa" stopOpacity="0"/></linearGradient>
+                      <filter id="stageGlow"><feGaussianBlur stdDeviation="8" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+                    </defs>
+                    <g opacity=".7"><path d="m213 116-91 168h46l75-148Z" fill="url(#stageBeam)"/><path d="m467 116 91 168h-46l-75-148Z" fill="url(#stageBeam)"/><path d="m291 117-37 160h44l26-157Z" fill="url(#stageBeam)"/><path d="m389 117 37 160h-44l-26-157Z" fill="url(#stageBeam)"/></g>
+                    <path d="m94 293 246-117 246 117-246 120Z" fill="url(#stageFloor)" stroke="#9272ba" strokeOpacity=".6" strokeWidth="2"/>
+                    <path d="m112 294 102-49 71 34-102 51Z" fill="#fbbf24" fillOpacity={selectedZone.index === 0 ? ".78" : ".12"} stroke="#fcd34d" strokeOpacity={selectedZone.index === 0 ? ".95" : ".25"} strokeWidth="2"/>
+                    <path d="m218 350 122-59 122 59-122 59Z" fill="#e879f9" fillOpacity={selectedZone.index === 1 ? ".72" : ".12"} stroke="#f0abfc" strokeOpacity={selectedZone.index === 1 ? ".95" : ".25"} strokeWidth="2"/>
+                    <path d="m395 279 71-34 102 49-71 36Z" fill="#a78bfa" fillOpacity={selectedZone.index === 2 ? ".78" : ".12"} stroke="#c4b5fd" strokeOpacity={selectedZone.index === 2 ? ".95" : ".25"} strokeWidth="2"/>
+                    <path d="m273 286 67-33 67 33-67 34Z" fill="#38bdf8" fillOpacity={selectedZone.index === 3 ? ".82" : ".12"} stroke="#7dd3fc" strokeOpacity={selectedZone.index === 3 ? ".95" : ".25"} strokeWidth="2"/>
+                    <path d="m94 293 246 120v20L94 313Z" fill="#17111f" stroke="#57436e" strokeWidth="2"/><path d="m340 413 246-120v20L340 433Z" fill="#100c18" stroke="#49365f" strokeWidth="2"/>
+                    <path d="m171 274 169-81 169 81-169 82Z" fill="#362746" stroke="#b89bdb" strokeOpacity=".8" strokeWidth="2"/>
+                    <path d="m171 274 169 82v19l-169-82Z" fill="url(#stageDeck)"/><path d="m340 356 169-82v19l-169 82Z" fill="#30223f"/>
+                    <path d="m265 273 75-35 75 35-75 37Z" fill="#71538c" stroke="#cbb2eb" strokeWidth="2"/><path d="m265 273 75 37v10l-75-37Z" fill="#3c2a50"/><path d="m340 310 75-37v10l-75 37Z" fill="#281d37"/>
+                    <path d="m202 150 138-66 138 66v11H202Z" fill="#322443" stroke="#c6a7e8" strokeWidth="4"/><path d="m211 145 129-61 129 61" fill="none" stroke="#e2d0f8" strokeWidth="5"/>
+                    <path d="m213 152v118m25-130v142m254-130v118m-25-130v142" fill="none" stroke="#a88dc6" strokeWidth="7"/>
+                    <path d="m223 166 117-56 117 56-117 56Z" fill="url(#stageScreen)" stroke="#f0ddff" strokeWidth="3"/><path d="m242 165 98-47 98 47-98 47Z" fill="none" stroke="#f5eaff" strokeOpacity=".55" strokeWidth="2"/>
+                    <path d="m193 157 294 0m-268 12 242 0" stroke="#e8d8ff" strokeOpacity=".8" strokeWidth="3"/>
+                    <g fill="#f5e8ff" filter="url(#stageGlow)"><circle cx="225" cy="153" r="5"/><circle cx="277" cy="128" r="5"/><circle cx="340" cy="98" r="6"/><circle cx="403" cy="128" r="5"/><circle cx="455" cy="153" r="5"/></g>
+                    <g><path d="m172 218 33-16 0 77-33 16Z" fill="#181220" stroke="#a88dc6" strokeWidth="2"/><path d="m177 228 23-11v17l-23 11Zm0 27 23-11v17l-23 11Z" fill="#9874bd"/><path d="m475 202 33 16v77l-33-16Z" fill="#100d16" stroke="#a88dc6" strokeWidth="2"/><path d="m480 217 23 11v17l-23-11Zm0 27 23 11v17l-23-11Z" fill="#9874bd"/></g>
+                    <path d="m276 345 22 11v18l-22-11Zm128 0-22 11v18l22-11Z" fill="#ddd0ec" stroke="#8d72aa" strokeWidth="2"/>
+                    <g fill="#d8c1ff" opacity=".8"><circle cx="148" cy="306" r="4"/><circle cx="174" cy="318" r="4"/><circle cx="200" cy="331" r="4"/><circle cx="226" cy="344" r="4"/><circle cx="252" cy="357" r="4"/><circle cx="532" cy="306" r="4"/><circle cx="506" cy="318" r="4"/><circle cx="480" cy="331" r="4"/><circle cx="454" cy="344" r="4"/><circle cx="428" cy="357" r="4"/></g>
+                  </svg>
+                </div>
+              </div>
+              <div className="relative mt-1 w-full max-w-[480px] border-t border-[#d9d6df] pt-3">
+                <p className="mb-2 text-[9px] font-bold uppercase tracking-[.18em] text-[#645d70]">Pilih kategori area</p>
+                <div className="grid grid-cols-2 gap-2">
+                  {tickets.map((ticket, index) => <button key={ticket.name} type="button" aria-pressed={selectedTicket?.name === ticket.name} onClick={() => setSelectedTicketName(ticket.name)} className={`flex min-w-0 items-start gap-2 border-b px-2.5 py-2 text-left transition ${selectedTicket?.name === ticket.name ? "border-violet-400 text-[#30223f]" : "border-[#d9d6df] text-[#625d6b] hover:border-violet-300 hover:text-[#30223f]"}`}>
+                    <span className={`mt-0.5 h-2.5 w-2.5 shrink-0 rounded-sm ${getTicketZone(ticket.name, index).index === 0 ? "bg-amber-300" : getTicketZone(ticket.name, index).index === 1 ? "bg-fuchsia-300" : getTicketZone(ticket.name, index).index === 2 ? "bg-violet-300" : "bg-sky-300"}`} />
+                    <span className="min-w-0"><span className="block truncate text-[10px] font-bold text-[#30223f]">{ticket.name}</span><span className="mt-0.5 block line-clamp-2 text-[9px] leading-4 text-[#777180]">{getTicketZone(ticket.name, index).label}</span></span>
+                  </button>)}
+                </div>
+              </div>
+              <p className="relative mt-1 text-center text-[10px] font-bold uppercase tracking-[.2em] text-[#777180]">Model ilustrasi · Tampilan dapat berbeda tiap event</p>
+            </div>
+            <div>
+              <div className="mb-4 flex items-center justify-between gap-4"><div><h3 className="text-xl font-extrabold">Contoh kategori tiket</h3><p className="mt-1 text-xs text-[#777087]">Pilih area ilustrasi untuk melihat contoh fasilitas tiket.</p></div><span className="max-w-[40%] text-right text-[10px] font-semibold uppercase tracking-widest text-[#777087]">Ilustrasi</span></div>
+              {selectedTicket ? <article className="py-1">
+                <div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-[10px] font-bold uppercase tracking-[.18em] text-violet-700">Contoh kategori</p><h4 className="mt-1 text-2xl font-black text-[#171329]">{selectedTicket.name}</h4><p className="mt-2 text-2xl font-black text-violet-800">{formatCurrency(selectedTicket.price)}</p></div><Link href={user ? "/home/events" : "/events"} className="inline-flex items-center gap-2 rounded-full bg-violet-700 px-4 py-2.5 text-[10px] font-extrabold text-white transition hover:bg-violet-600">Lihat event <ArrowRight className="h-3.5 w-3.5"/></Link></div>
+                <div className="mt-5 pt-4"><p className="mb-1 text-[10px] font-bold uppercase tracking-widest text-[#777087]">Lokasi area</p><p className="mb-4 text-xs font-semibold text-violet-800">{selectedZone.label}</p><p className="mb-3 text-[10px] font-bold uppercase tracking-widest text-[#777087]">Yang termasuk</p>{selectedTicket.perks?.length ? <ul className="space-y-2.5">{selectedTicket.perks.map((perk) => <li key={perk} className="flex items-start gap-2.5 text-xs leading-5 text-[#656078]"><Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700"/>{perk}</li>)}</ul> : <p className="text-xs text-[#656078]">Detail fasilitas kategori ini tersedia di halaman event.</p>}</div>
+              </article> : null}
+              <p className="mt-4 text-[10px] leading-5 text-[#777087]">Kategori, fasilitas, dan harga di atas hanya contoh ilustrasi. Lihat detail event untuk informasi tiket sebenarnya.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="mx-auto mt-16 max-w-7xl px-5 sm:px-8">
+          <div className="mb-8 max-w-2xl">
+            <p className="text-xs font-bold uppercase tracking-[.24em] text-violet-700">Pengalaman Tixora</p>
+            <h2 className="mt-2 text-2xl font-black tracking-tight text-[#171329] sm:text-3xl">Semua kebutuhan konser, lebih mudah.</h2>
+            <p className="mt-2 text-sm leading-6 text-[#656078]">Dari memilih tiket sampai tiba di venue, semua informasi penting konser tersimpan rapi dalam satu akun.</p>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <PlatformFeature icon={Zap} title="E-ticket digital" text="Temukan tiket digital kapan saja dari halaman akunmu. Siapkan kode tiket saat tiba di venue untuk proses masuk yang praktis." />
+            <PlatformFeature icon={Ticket} title="Pilihan kategori" text="Lihat kategori, harga, dan fasilitas yang tersedia. Pilih area konser yang paling sesuai dengan rencana dan anggaranmu." />
+            <PlatformFeature icon={ShieldCheck} title="Pembayaran tercatat" text="Periksa ringkasan pesanan dan status pembayaran dalam satu tempat. Informasi transaksi mudah ditemukan kembali." />
+            <PlatformFeature icon={Check} title="Status real-time" text="Pantau pembaruan pesanan dan tiket melalui akunmu, dari pembayaran hingga tiket siap digunakan." />
           </div>
         </section>
 
         <section className="mx-auto mt-12 max-w-7xl px-5 sm:px-8">
-            <div className="flex flex-col gap-4 rounded-2xl border border-[#e2dbea] bg-[#fffdfc] p-5 sm:flex-row sm:items-center sm:justify-between sm:px-7">
-            <div>
-              <p className="text-sm font-extrabold text-[#25183a]">{user ? "Kelola pengalaman konsermu" : "Siapkan konser berikutnya"}</p>
-              <p className="mt-1 text-xs text-[#767080]">{user ? "Pesanan dan tiket tersimpan di akunmu." : "Masuk untuk menyimpan dan mengelola tiket konser."}</p>
-            </div>
-            <div className="flex gap-2">
-              {user ? <><Link href="/orders" className="rounded-xl border border-[#e2dbea] px-4 py-2.5 text-xs font-bold text-[#071653] hover:bg-[#f2eef7]">Pesanan</Link><Link href="/tickets" className="rounded-xl bg-[#6264b5] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#51539f]">Tiket saya</Link></> : <Link href="/register" className="rounded-xl bg-[#6264b5] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#51539f]">Buat akun</Link>}
+          <div className="relative isolate overflow-hidden rounded-3xl bg-[#171329] px-6 py-8 text-white sm:px-10 sm:py-10">
+            <div aria-hidden="true" className="absolute -right-12 -top-28 -z-10 h-80 w-80 rounded-full bg-violet-500/20 blur-3xl" />
+            <div aria-hidden="true" className="absolute -bottom-36 right-1/4 -z-10 h-72 w-72 rounded-full bg-fuchsia-500/10 blur-3xl" />
+            <div className="flex flex-col gap-7 sm:flex-row sm:items-center sm:justify-between">
+              <div className="max-w-xl">
+                <p className="text-[10px] font-bold uppercase tracking-[.24em] text-violet-200">{user ? "Ruang konsermu" : "Mulai dari sini"}</p>
+                <h2 className="mt-2 text-2xl font-black tracking-tight sm:text-3xl">{user ? "Semua tiket konsermu, dalam satu tempat." : "Konser berikutnya dimulai di sini."}</h2>
+                <p className="mt-2 max-w-lg text-xs leading-6 text-white/65">{user ? "Lihat pesanan, cek status pembayaran, dan temukan tiket digitalmu kapan saja." : "Buat akun untuk menyimpan pesanan dan mengakses tiket digital dengan mudah."}</p>
+              </div>
+              <div className="flex shrink-0 flex-wrap gap-2">
+                {user ? <><Link href="/orders" className="inline-flex items-center gap-2 rounded-xl border border-white/20 px-4 py-3 text-xs font-bold text-white transition hover:border-white/40 hover:bg-white/10">Lihat pesanan <ArrowRight className="h-4 w-4" /></Link><Link href="/tickets" className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-3 text-xs font-extrabold text-[#211634] transition hover:bg-violet-100">Tiket saya <Ticket className="h-4 w-4" /></Link></> : <Link href="/register" className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-3 text-xs font-extrabold text-[#211634] transition hover:bg-violet-100">Buat akun <ArrowRight className="h-4 w-4" /></Link>}
+              </div>
             </div>
           </div>
         </section>
@@ -534,7 +594,7 @@ function FeaturePoster({ event, isMember }: { event: Event; isMember: boolean })
   const poster = resolveMediaUrl(event.poster || "");
   return (
     <Link href={eventHref(event, isMember)} className="group relative isolate min-h-[330px] overflow-hidden rounded-3xl border border-white/15 bg-[#25193b] sm:min-h-[400px]">
-      {poster ? <Image src={poster} alt={event.title} fill sizes="(max-width: 1024px) 90vw, 40vw" priority className="-z-20 object-cover transition duration-700 group-hover:scale-105" /> : null}
+      {poster ? <Image src={poster} alt={event.title} fill unoptimized={shouldBypassImageOptimization(event.poster)} sizes="(max-width: 1024px) 90vw, 40vw" priority className="-z-20 object-cover transition duration-700 group-hover:scale-105" /> : null}
       <div className="absolute inset-0 -z-10 bg-gradient-to-t from-[#0a0716]/95 via-[#0a0716]/15 to-[#0a0716]/15" />
       <div className="absolute left-4 top-4 flex items-center gap-1.5 rounded-full border border-white/20 bg-[#170f2b]/65 px-3 py-1.5 text-[9px] font-bold uppercase tracking-[.16em] text-white backdrop-blur"></div>
       <div className="absolute inset-x-5 bottom-5 text-white sm:inset-x-6 sm:bottom-6">
@@ -555,7 +615,7 @@ function MiniFeature({ event, isMember }: { event: Event; isMember: boolean }) {
   const poster = resolveMediaUrl(event.poster || "");
   return (
     <Link href={eventHref(event, isMember)} className="group relative isolate flex min-h-40 overflow-hidden rounded-2xl border border-white/15 bg-[#241937] sm:min-h-0">
-      {poster ? <Image src={poster} alt={event.title} fill sizes="(max-width: 640px) 45vw, 20vw" className="-z-20 object-cover transition duration-700 group-hover:scale-105" /> : null}
+      {poster ? <Image src={poster} alt={event.title} fill unoptimized={shouldBypassImageOptimization(event.poster)} sizes="(max-width: 640px) 45vw, 20vw" className="-z-20 object-cover transition duration-700 group-hover:scale-105" /> : null}
       <div className="absolute inset-0 -z-10 bg-gradient-to-t from-[#0a0716]/90 via-[#0a0716]/25 to-transparent" />
       <div className="mt-auto p-4 text-white">
         <p className="text-[9px] font-bold uppercase tracking-[.15em] text-[#ddc9f4]">{event.genre || "Live music"}</p>
@@ -572,7 +632,7 @@ function SectionTitle({ eyebrow, title, detail }: { eyebrow: string; title: stri
 }
 
 function PlatformFeature({ icon: Icon, title, text }: { icon: LucideIcon; title: string; text: string }) {
-  return <div className="flex items-start gap-3 rounded-2xl border border-white/10 bg-white/[.04] p-4"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#d9c5f2]/15 text-[#dfccf5]"><Icon className="h-4 w-4" /></span><div><h3 className="text-xs font-extrabold">{title}</h3><p className="mt-1 text-[10px] leading-5 text-white/60">{text}</p></div></div>;
+  return <article className="group flex h-full items-start gap-3 rounded-2xl border border-[#ded7e8] p-4 transition-colors hover:border-violet-300"><span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-violet-100 text-violet-800 transition-colors group-hover:bg-violet-200"><Icon className="h-4 w-4" /></span><div><h3 className="text-sm font-extrabold text-[#211634]">{title}</h3><p className="mt-1.5 text-xs leading-6 text-[#656078]">{text}</p></div></article>;
 }
 
 function InlineError({ message, onRetry }: { message: string; onRetry: () => void }) {

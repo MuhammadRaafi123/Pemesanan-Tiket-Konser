@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/stores/authStore";
+import { hasAdminAccess } from "@/features/auth/types";
 
 export function GuestOnly({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -11,7 +12,7 @@ export function GuestOnly({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (hydrated && user) {
-      router.replace(user.role === "admin" ? "/admin" : "/home");
+      router.replace(hasAdminAccess(user.role) ? "/admin" : "/home");
     }
   }, [hydrated, router, user]);
 

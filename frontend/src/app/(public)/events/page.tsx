@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   ArrowUpDown,
@@ -67,7 +66,8 @@ export default function EventsPage() {
   const [selectedGenre, setSelectedGenre] = useState("all");
   const [selectedCity, setSelectedCity] = useState("all");
   const [sortBy, setSortBy] = useState<SortBy>("recommended");
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [currentTime, setCurrentTime] = useState(0);
 
   useEffect(() => {
     const syncQueryFromUrl = () => {
@@ -103,11 +103,11 @@ export default function EventsPage() {
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
     Promise.allSettled([fetchEvents({ limit: 100 }), fetchArtists()]).then(([eventResult, artistResult]) => {
       if (!active) return;
       if (eventResult.status === "fulfilled") setEvents(eventResult.value);
       if (artistResult.status === "fulfilled") setArtists(artistResult.value);
+      setCurrentTime(Date.now());
       setLoading(false);
     });
 
@@ -144,7 +144,7 @@ export default function EventsPage() {
           event.venue ?? "",
           event.genre ?? "",
           ...(event.highlights ?? []),
-          ...(event.setlist?.map((entry) => entry.song?.title ?? "") ?? []),
+          ...(event.setlist?.map((entry) => "song" in entry ? entry.song.title : entry.title) ?? []),
           ...(event.ticket_categories?.map((category) => category.category_name) ?? []),
         ]
           .join(" ")
@@ -166,9 +166,8 @@ export default function EventsPage() {
 
     // Sorting
     nextEvents.sort((a, b) => {
-      const now = Date.now();
-      const aUpcoming = a.status === "open" && Boolean(a.event_date) && new Date(a.event_date).getTime() >= now;
-      const bUpcoming = b.status === "open" && Boolean(b.event_date) && new Date(b.event_date).getTime() >= now;
+      const aUpcoming = a.status === "open" && Boolean(a.event_date) && new Date(a.event_date).getTime() >= currentTime;
+      const bUpcoming = b.status === "open" && Boolean(b.event_date) && new Date(b.event_date).getTime() >= currentTime;
       if (aUpcoming !== bUpcoming) return aUpcoming ? -1 : 1;
 
       if (sortBy === "lowest") {
@@ -193,7 +192,7 @@ export default function EventsPage() {
     });
 
     return nextEvents;
-  }, [artists, eventsWithGenres, query, selectedGenre, selectedCity, sortBy]);
+  }, [artists, currentTime, eventsWithGenres, query, selectedGenre, selectedCity, sortBy]);
 
   const lowestPrice = useMemo(() => {
     const prices = eventsWithGenres.flatMap((event) => {

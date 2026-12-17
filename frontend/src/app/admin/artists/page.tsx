@@ -30,6 +30,7 @@ export default function AdminArtistsPage() {
   const [artistToDelete, setArtistToDelete] = useState<Artist | null>(null);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [genre, setGenre] = useState("");
   const [photo, setPhoto] = useState<File | null>(null);
 
   useEffect(() => {
@@ -52,6 +53,7 @@ export default function AdminArtistsPage() {
     setArtistEdit(null);
     setName("");
     setDescription("");
+    setGenre("");
     setPhoto(null);
   };
 
@@ -64,6 +66,7 @@ export default function AdminArtistsPage() {
     setArtistEdit(artist);
     setName(artist.name);
     setDescription(artist.description ?? "");
+    setGenre(artist.genre ?? "");
     setPhoto(null);
     setDialogOpen(true);
   };
@@ -75,6 +78,7 @@ export default function AdminArtistsPage() {
       const body = new FormData();
       body.append("name", name.trim());
       body.append("description", description.trim());
+      body.append("genre", genre.trim());
       if (photo) body.append("photo", photo);
 
       if (artistEdit) {
@@ -172,6 +176,7 @@ export default function AdminArtistsPage() {
                   <img src={resolveMediaUrl(artist.photo)} alt={artist.name} className="h-20 w-20 rounded-2xl border border-[#eceef6] object-cover" />
                   <div className="min-w-0 flex-1">
                     <h2 className="truncate font-bold text-[#252a54]">{artist.name}</h2>
+                    <p className="mt-1 truncate text-xs font-semibold text-[#6262d8]">{artist.genre || "Genre belum diatur"}</p>
                     <p className="mt-1 line-clamp-2 text-xs leading-5 text-[#9299b2]">{artist.description || "Belum ada deskripsi."}</p>
                   </div>
                 </div>
@@ -205,6 +210,11 @@ export default function AdminArtistsPage() {
               <div>
                 <label className="mb-2 block text-xs font-bold text-[#555d82]">Nama artis</label>
                 <input required minLength={2} value={name} onChange={(event) => setName(event.target.value)} className="h-11 w-full rounded-xl border border-[#e3e6f1] bg-[#fbfcff] px-3 text-sm text-[#252a54] outline-none focus:border-[#6366f1]" />
+              </div>
+              <div>
+                <label className="mb-2 block text-xs font-bold text-[#555d82]">Genre artis</label>
+                <input maxLength={100} value={genre} onChange={(event) => setGenre(event.target.value)} placeholder="Contoh: Pop / Soul" className="h-11 w-full rounded-xl border border-[#e3e6f1] bg-[#fbfcff] px-3 text-sm text-[#252a54] outline-none focus:border-[#6366f1]" />
+                <p className="mt-1.5 text-[11px] text-[#9299b2]">Genre ini dipakai untuk mengisi genre event dari lineup artis.</p>
               </div>
               <div>
                 <label className="mb-2 block text-xs font-bold text-[#555d82]">Deskripsi</label>

@@ -5,7 +5,7 @@ import Image from "next/image";
 import { CalendarDays, ChevronRight, Clock, MapPin, Star, Ticket } from "lucide-react";
 import type { Event } from "../types";
 import { formatCurrency, formatEventDate, formatEventTime } from "@/lib/format";
-import { isExternalImageUrl, resolveMediaUrl } from "@/lib/media";
+import { shouldBypassImageOptimization, resolveMediaUrl } from "@/lib/media";
 import { usePathname } from "next/navigation";
 
 interface EventCardProps {
@@ -51,7 +51,7 @@ export function EventCard({ event }: EventCardProps) {
               src={poster}
               alt={event.title}
               fill
-              unoptimized={isExternalImageUrl(event.poster)}
+              unoptimized={shouldBypassImageOptimization(event.poster)}
               sizes="(max-width: 768px) 100vw, (max-width: 1280px) 50vw, 33vw"
               className="object-cover transition-transform duration-700 group-hover:scale-105 zoom-media"
             />

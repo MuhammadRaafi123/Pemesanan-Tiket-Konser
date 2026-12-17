@@ -22,7 +22,7 @@ import type { UserTicket } from "../types";
 import { Reveal } from "@/components/shared/Reveal";
 import { useToast } from "@/components/shared/ToastProvider";
 import { formatEventDate, formatEventTime } from "@/lib/format";
-import { resolveMediaUrl } from "@/lib/media";
+import { resolveMediaUrl, shouldBypassImageOptimization } from "@/lib/media";
 
 interface QRTicketProps {
   ticket: UserTicket;
@@ -77,7 +77,7 @@ export function QRTicket({ ticket }: QRTicketProps) {
               <div className="flex min-w-0 items-center gap-4">
                 <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-xl border border-[#e8e5ef] bg-[#f7f4fa]">
                   {poster ? (
-                    <Image src={poster} alt={ticket.event.title} fill sizes="56px" className="object-cover" />
+                    <Image src={poster} alt={ticket.event.title} fill unoptimized={shouldBypassImageOptimization(ticket.event.poster)} sizes="56px" className="object-cover" />
                   ) : (
                     <Ticket className="m-auto h-6 w-6 text-[#6264b5]" />
                   )}

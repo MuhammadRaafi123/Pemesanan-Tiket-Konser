@@ -90,6 +90,7 @@ export const createArtist = async (
     const {
       name,
       description,
+      genre,
     } = req.validated.body;
 
     let photo = null;
@@ -104,6 +105,7 @@ export const createArtist = async (
         .insert({
           name,
           description: description || null,
+          genre: genre || null,
           photo,
         })
         .select()
@@ -136,6 +138,7 @@ export const updateArtist = async (
     const {
       name,
       description,
+      genre,
     } = req.validated.body;
 
     const updateData = {};
@@ -146,6 +149,10 @@ export const updateArtist = async (
 
     if (description !== undefined) {
       updateData.description = description;
+    }
+
+    if (genre !== undefined) {
+      updateData.genre = genre || null;
     }
 
     if (req.file) {

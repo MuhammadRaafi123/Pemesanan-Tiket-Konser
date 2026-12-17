@@ -2,6 +2,44 @@ import type { Artist, Event } from "./types";
 
 type GenreArtist = Pick<Artist, "name" | "genre">;
 
+export const GENRES = [
+  { id: "pop", label: "Pop", tone: "from-fuchsia-950/90" },
+  { id: "rock", label: "Rock & Indie", tone: "from-slate-950/90" },
+  { id: "kpop", label: "K-Pop", tone: "from-violet-950/90" },
+  { id: "hiphop", label: "Hip-Hop & Rap", tone: "from-rose-950/90" },
+  { id: "rnb", label: "R&B & Soul", tone: "from-pink-950/90" },
+  { id: "edm", label: "EDM & Electronic", tone: "from-indigo-950/90" },
+  { id: "jazz", label: "Jazz & Blues", tone: "from-amber-950/90" },
+  { id: "metal", label: "Metal & Punk", tone: "from-zinc-950/90" },
+  { id: "folk", label: "Folk & Country", tone: "from-orange-950/90" },
+  { id: "reggae", label: "Reggae", tone: "from-emerald-950/90" },
+  { id: "classical", label: "Klasik", tone: "from-blue-950/90" },
+  { id: "dangdut", label: "Dangdut", tone: "from-yellow-950/90" },
+  { id: "festival", label: "Festival", tone: "from-teal-950/90" },
+] as const;
+
+export function getEventGenreOptions(events: Event[]) {
+  const labels = [...new Map(
+    events
+      .flatMap((event) => [
+        event.genre ?? "",
+        event.artists?.genre ?? "",
+        ...(event.artists_list?.map((artist) => artist.genre ?? "") ?? []),
+        ...(event.performances?.map((performance) => performance.artist?.genre ?? "") ?? []),
+      ].flatMap((value) => value.split("/").map((genre) => genre.trim())))
+      .filter(Boolean)
+      .map((genre) => [genre.toLocaleLowerCase("id"), genre]),
+  ).values()];
+
+  if (!labels.length) return GENRES;
+
+  return labels.map((label) => ({
+    id: label,
+    label,
+    tone: GENRES.find((genre) => matchesGenreValue(label, genre.id))?.tone ?? "from-slate-950/90",
+  }));
+}
+
 const GENRE_TERMS: Record<string, string[]> = {
   pop: ["pop"],
   rock: ["rock", "indie"],
@@ -17,6 +55,11 @@ const GENRE_TERMS: Record<string, string[]> = {
   dangdut: ["dangdut"],
   festival: ["festival"],
 };
+
+export function matchesGenreValue(value: string, genre: string): boolean {
+  const normalized = value.toLocaleLowerCase("id");
+  return (GENRE_TERMS[genre] ?? [genre.toLocaleLowerCase("id")]).some((term) => normalized.includes(term));
+}
 
 function normalizeArtistName(name: string): string {
   return name.trim().replace(/\s+/g, " ").toLocaleLowerCase("id");
@@ -61,5 +104,5 @@ export function matchesEventGenre(event: Event, genre: string, artists: GenreArt
     ...getCatalogGenres(event, artists),
   ].join(" ").toLocaleLowerCase("id");
 
-  return (GENRE_TERMS[genre] ?? [genre.toLocaleLowerCase("id")]).some((term) => value.includes(term));
+  return matchesGenreValue(value, genre);
 }

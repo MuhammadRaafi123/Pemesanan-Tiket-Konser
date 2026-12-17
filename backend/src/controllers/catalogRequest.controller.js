@@ -84,11 +84,20 @@ export const reviewCatalogRequest = async (req, res, next) => {
       throw error;
     }
 
+    if (decision === "approved" && data?.created?.artist?.id) {
+      const { error: artistError } = await supabase
+        .from("artists")
+        .update({ genre: data.request?.requested_data?.genre?.trim() || null })
+        .eq("id", data.created.artist.id);
+      if (artistError) throw artistError;
+      data.created.artist.genre = data.request?.requested_data?.genre?.trim() || null;
+    }
+
     if (decision === "approved" && data?.created?.event?.id) {
       const setlist = data.request?.requested_data?.setlist ?? [];
       const { error: setlistError } = await supabase
         .from("events")
-        .update({ setlist })
+        .update({ setlist, genre: data.request?.requested_data?.genre?.trim() || null })
         .eq("id", data.created.event.id);
       if (setlistError) throw setlistError;
       data.created.event.setlist = setlist;

@@ -13,6 +13,7 @@ import {
   User,
 } from "lucide-react";
 import { useAuthStore } from "@/stores/authStore";
+import { hasAdminAccess } from "@/features/auth/types";
 
 const MENU_LINKS = [
   { label: "For you", href: "/home", icon: Compass },
@@ -53,7 +54,7 @@ export function UserMenu() {
 
   if (!user) return null;
 
-  const isAdmin = user.role === "admin";
+  const isAdmin = hasAdminAccess(user.role);
 
   return (
     // Keyed on the route so navigating away remounts the menu in its closed state.

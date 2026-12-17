@@ -30,7 +30,7 @@ const saveEventWithPerformances = async (eventId, event, poster) => {
   }
   const { data: eventWithSetlist, error: setlistError } = await supabase
     .from("events")
-    .update({ setlist: event.setlist ?? [] })
+    .update({ setlist: event.setlist ?? [], genre: event.genre?.trim() || null })
     .eq("id", savedEvent.id)
     .select()
     .single();
@@ -59,7 +59,8 @@ export const getEvents = async (
           artists (
             id,
             name,
-            photo
+            photo,
+            genre
           ),
           performances:event_performances (
             id,
@@ -70,7 +71,8 @@ export const getEvents = async (
             artist:artists (
               id,
               name,
-              photo
+              photo,
+              genre
             )
           ),
           ticket_categories (
@@ -118,7 +120,8 @@ export const getEventById = async (
             id,
             name,
             photo,
-            description
+            description,
+            genre
           ),
           performances:event_performances (
             id,
@@ -129,7 +132,8 @@ export const getEventById = async (
             artist:artists (
               id,
               name,
-              photo
+              photo,
+              genre
             )
           ),
           ticket_categories (

@@ -11,6 +11,8 @@ export const createArtistSchema = z.object({
       .string()
       .max(2000, "Deskripsi maksimal 2000 karakter")
       .optional(),
+
+    genre: z.string().trim().max(100, "Genre maksimal 100 karakter").optional(),
   }),
 });
 
@@ -26,5 +28,7 @@ export const updateArtistSchema = z.object({
       .string()
       .max(2000, "Deskripsi maksimal 2000 karakter")
       .optional(),
+
+    genre: z.string().trim().max(100, "Genre maksimal 100 karakter").optional(),
   }),
 });

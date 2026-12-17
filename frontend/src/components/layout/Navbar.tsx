@@ -71,7 +71,7 @@ export function Navbar() {
   const [recommendedArtists, setRecommendedArtists] = useState<Artist[]>([]);
   const [recommendedLocations, setRecommendedLocations] = useState<EventLocation[]>([]);
   const [recommendedSongs, setRecommendedSongs] = useState<Song[]>([]);
-  const [loadingRecommendations, setLoadingRecommendations] = useState(false);
+  const [recommendationsLoaded, setRecommendationsLoaded] = useState(false);
   const isLightChrome = isCatalog || isMemberPage || (isLanding && scrolled);
   const isLightSearch = isLightChrome || isLanding;
   const usesPurpleChrome = isLanding || isCatalog || isMemberPage;
@@ -95,7 +95,6 @@ export function Navbar() {
   useEffect(() => {
     if (!searchOpen || recommendedEvents.length || recommendedArtists.length || recommendedLocations.length || recommendedSongs.length) return;
     let active = true;
-    setLoadingRecommendations(true);
     Promise.allSettled([
       fetchEvents({ limit: 100, sort: "asc" }),
       fetchPopularArtists(100),
@@ -111,7 +110,7 @@ export function Navbar() {
       })
       .catch(() => undefined)
       .finally(() => {
-        if (active) setLoadingRecommendations(false);
+        if (active) setRecommendationsLoaded(true);
       });
     return () => { active = false; };
   }, [searchOpen, recommendedEvents.length, recommendedArtists.length, recommendedLocations.length, recommendedSongs.length]);
@@ -166,7 +165,7 @@ export function Navbar() {
   const normalizedSearchQuery = searchQuery.trim().toLocaleLowerCase("id");
   const visibleRecommendedEvents = recommendedEvents
     .filter((event) => {
-      if (!normalizedSearchQuery && !(event.status === "open" && new Date(event.event_date).getTime() >= Date.now())) return false;
+      if (!normalizedSearchQuery && event.status !== "open") return false;
       if (!normalizedSearchQuery) return true;
       const searchable = [
         event.title,
@@ -184,7 +183,7 @@ export function Navbar() {
         ...(event.artist_names ?? []),
         ...(event.artists_list?.map((artist) => artist.name) ?? []),
         ...(event.highlights ?? []),
-        ...(event.setlist?.map((entry) => entry.song?.title) ?? []),
+        ...(event.setlist?.map((entry) => "song" in entry ? entry.song.title : entry.title) ?? []),
         ...(event.ticket_categories?.map((category) => category.category_name) ?? []),
       ].filter(Boolean).join(" ").toLocaleLowerCase("id");
       return searchable.includes(normalizedSearchQuery);
@@ -285,7 +284,9 @@ export function Navbar() {
           <div className="flex items-center gap-2 sm:gap-2.5">
             <button
               type="button"
-              onClick={() => setSearchOpen(true)}
+              onClick={() => {
+                setSearchOpen(true);
+              }}
               className={`press flex h-10 w-10 items-center justify-center rounded-full border transition-all duration-300 hover:scale-105 ${
                 isLightChrome
                   ? "border-[#c8b7db]/50 bg-[#fffdf2] text-[#071653] hover:border-[#6264b5] hover:text-[#6264b5] shadow-sm"
@@ -467,9 +468,9 @@ export function Navbar() {
               ) : (
                 <>
                   <p className="text-xs text-[#77768c]">
-                    {loadingRecommendations ? "Memuat rekomendasi dari katalog..." : normalizedSearchQuery ? `Belum ada rekomendasi untuk “${searchQuery.trim()}”. Tekan Cari untuk melihat hasil lengkap.` : "Cari konser, artis, lagu, venue, kota, atau genre."}
+                    {!recommendationsLoaded ? "Memuat rekomendasi dari katalog..." : normalizedSearchQuery ? `Belum ada rekomendasi untuk “${searchQuery.trim()}”. Tekan Cari untuk melihat hasil lengkap.` : "Cari konser, artis, lagu, venue, kota, atau genre."}
                   </p>
-                  {!loadingRecommendations && !normalizedSearchQuery ? <div className="mt-3 flex flex-wrap gap-2">
+                  {recommendationsLoaded && !normalizedSearchQuery ? <div className="mt-3 flex flex-wrap gap-2">
                     {["Jakarta", "Pop", "Festival", "Jazz"].map((term) => <button key={term} type="button" onClick={() => fillSearch(term)} className="rounded-full border border-[#e8e5ef] bg-white px-3 py-1.5 text-[10px] font-semibold text-[#6264b5] transition hover:border-[#c8b7db] hover:bg-[#eeebf4]">{term}</button>)}
                   </div> : null}
                 </>

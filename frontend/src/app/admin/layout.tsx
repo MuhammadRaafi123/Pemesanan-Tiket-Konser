@@ -69,7 +69,6 @@ function canAccessAdminPath(role: string, pathname: string): boolean {
     STAFF_ALLOWED_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`))
   );
 }
-
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();

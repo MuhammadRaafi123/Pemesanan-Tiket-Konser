@@ -9,6 +9,7 @@ import { formatEventDate } from "@/lib/format";
 import api from "@/lib/axios";
 import { useAuthStore } from "@/stores/authStore";
 import type { User, UserRole } from "@/features/auth/types";
+import type { ApiResponse } from "@/types/api";
 import { adminQueryDefaults, adminQueryKeys, fetchAdminUserList } from "@/features/admin/queries";
 
 const field =
@@ -85,8 +86,9 @@ export default function AdminUsersPage() {
     if (currentUser?.role !== "super_admin" || id === currentUser.id) return;
     setRoleSaving(true);
     try {
-      await api.patch(`/users/${id}/role`, { role });
-      setSelectedUser((current) => current?.id === id ? { ...current, role } : current);
+      const response = await api.patch<ApiResponse<User>>(`/users/${id}/role`, { role });
+      const savedUser = response.data.data;
+      setSelectedUser((current) => current?.id === id ? { ...current, ...savedUser } : current);
       await usersQuery.refetch();
       success("Role pengguna berhasil diperbarui.");
     } catch (changeError) {

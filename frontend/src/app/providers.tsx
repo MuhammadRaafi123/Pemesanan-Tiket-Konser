@@ -25,14 +25,24 @@ export default function Providers({ children }: ProvidersProps) {
 
   useEffect(() => {
     if (!token) return;
-    api.get<ApiResponse<User>>("/auth/profile")
-      .then((response) => {
-        if (response.data.data) setUser(response.data.data);
-      })
-      .catch(() => {
+
+    let active = true;
+    const syncUserFromDatabase = async () => {
+      try {
+        const response = await api.get<ApiResponse<User>>("/auth/profile");
+        if (active && response.data.data) setUser(response.data.data);
+      } catch {
         // The API interceptor handles expired sessions; transient network
         // errors should not block the page from opening.
-      });
+      }
+    };
+
+    void syncUserFromDatabase();
+    window.addEventListener("focus", syncUserFromDatabase);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", syncUserFromDatabase);
+    };
   }, [token, setUser]);
 
   useEffect(() => {

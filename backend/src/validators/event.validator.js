@@ -117,6 +117,8 @@ export const createEventSchema = z.object({
       message: "Status harus open atau closed",
     }),
 
+    genre: z.string().trim().max(100, "Genre event maksimal 100 karakter").optional(),
+
     performances: performancesSchema,
     setlist: setlistSchema,
   }),
@@ -149,6 +151,8 @@ export const updateEventSchema = z.object({
       .enum(["open", "closed"], {
         message: "Status harus open atau closed",
       }),
+
+    genre: z.string().trim().max(100, "Genre event maksimal 100 karakter").optional(),
 
     performances: performancesSchema,
     setlist: setlistSchema,

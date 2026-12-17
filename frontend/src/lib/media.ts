@@ -26,3 +26,14 @@ export function resolveMediaUrl(path?: string | null): string {
 export function isExternalImageUrl(path?: string | null): boolean {
   return /^https?:\/\//i.test(path ?? "");
 }
+
+export function shouldBypassImageOptimization(path?: string | null): boolean {
+  if (!path) return false;
+  if (isExternalImageUrl(path)) return true;
+
+  try {
+    return new URL(path, "http://localhost").pathname.startsWith("/uploads/");
+  } catch {
+    return path.startsWith("/uploads/");
+  }
+}

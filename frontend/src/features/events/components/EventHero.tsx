@@ -18,7 +18,7 @@ import type { Event } from "../types";
 import { Reveal, Stagger } from "@/components/shared/Reveal";
 import { useToast } from "@/components/shared/ToastProvider";
 import { formatEventDate, formatEventTime } from "@/lib/format";
-import { isExternalImageUrl, resolveMediaUrl } from "@/lib/media";
+import { shouldBypassImageOptimization, resolveMediaUrl } from "@/lib/media";
 import { usePathname } from "next/navigation";
 
 interface EventHeroProps {
@@ -148,7 +148,7 @@ export function EventHero({ event }: EventHeroProps) {
                 alt={event.title}
                 fill
                 priority
-                unoptimized={isExternalImageUrl(event.poster)}
+                unoptimized={shouldBypassImageOptimization(event.poster)}
                 sizes="(max-width: 1024px) 92vw, 40vw"
                 className="object-cover transition-transform duration-700 group-hover/poster:scale-105"
               />
@@ -203,7 +203,7 @@ export function EventHero({ event }: EventHeroProps) {
                             src={resolveMediaUrl(artist.photo || "/globe.svg")}
                             alt={artist.name}
                             fill
-                            unoptimized={isExternalImageUrl(artist.photo)}
+                            unoptimized={shouldBypassImageOptimization(artist.photo)}
                             sizes="36px"
                             className="object-cover transition-transform duration-500 group-hover:scale-110"
                           />

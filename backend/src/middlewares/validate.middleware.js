@@ -2,22 +2,7 @@ import { errorResponse } from "../utils/apiResponse.js";
 
 export const validate = (schema) => {
   return (req, res, next) => {
-    // =========================================
-    // DEBUG
-    // =========================================
-
-    console.log("=================================");
-    console.log("VALIDATION DEBUG");
-    console.log("METHOD :", req.method);
-    console.log("URL    :", req.originalUrl);
-    console.log("BODY   :", req.body);
-    console.log("FILE   :", req.file);
-    console.log("=================================");
-
-
-    // =========================================
     // VALIDATION
-    // =========================================
 
     const result = schema.safeParse({
       body: req.body,

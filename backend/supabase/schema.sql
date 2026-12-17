@@ -44,6 +44,8 @@ CREATE TABLE artists (
 
     description TEXT,
 
+    genre VARCHAR(100),
+
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
@@ -87,6 +89,8 @@ CREATE TABLE events (
     title VARCHAR(255) NOT NULL,
 
     description TEXT NOT NULL,
+
+    genre VARCHAR(100),
 
     location VARCHAR(255) NOT NULL,
 

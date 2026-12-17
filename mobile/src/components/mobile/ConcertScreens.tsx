@@ -4,7 +4,8 @@ import { Image } from 'expo-image';
 import { StatusBar } from 'expo-status-bar';
 import Svg, { Defs, G, LinearGradient, Path, Stop } from 'react-native-svg';
 import { router, useLocalSearchParams, usePathname } from 'expo-router';
-import { dateLabel, fetchArtistById, fetchArtists, fetchEventById, fetchEvents, isAuthenticated, mediaUrl, rupiah, subscribeAuth, timeLabel, type Artist, type ConcertEvent } from './api';
+import { dateLabel, fetchArtistById, fetchArtists, fetchEventById, fetchEvents, getAuthUser, isAuthRestored, isAuthenticated, mediaUrl, rupiah, setAuthSession, subscribeAuth, timeLabel, type Artist, type ConcertEvent } from './api';
+import { addCartItem } from './cart';
 import { useResponsiveLayout } from './useResponsiveLayout';
 
 function goBackOrHome() {
@@ -176,39 +177,39 @@ export default function ConcertScreens({ mode }: { mode?: Mode }) {
 
 export function AccountScreen() {
   const { topInset, insets, gutter, maxContentWidth } = useResponsiveLayout();
-  const groups = [
-    { title: 'AKUN PENGGUNA', items: [['Pesanan saya', '/orders'], ['Tiket saya', '/tickets'], ['Profil', '/profile']] },
-    { title: 'LAINNYA', items: [['Kebijakan pembayaran', '/scan-payment']] },
-    { title: 'ADMINISTRATOR', items: [['Dashboard', '/admin'], ['Kelola event', '/admin/events'], ['Kelola artis', '/admin/artists'], ['Kelola pesanan', '/admin/orders'], ['Kelola pengguna', '/admin/users'], ['Permintaan katalog', '/admin/requests'], ['Pemindaian tiket', '/admin/scan']] },
-  ];
+  const authRestored = useSyncExternalStore(subscribeAuth, isAuthRestored, () => false);
+  const authenticated = useSyncExternalStore(subscribeAuth, isAuthenticated, () => false);
+  const user = useSyncExternalStore(subscribeAuth, getAuthUser, () => null);
+  const [logoutError, setLogoutError] = useState('');
+  const logout = async () => {
+    setLogoutError('');
+    try {
+      await setAuthSession(null, null);
+      router.replace('/' as never);
+    } catch (error) {
+      setLogoutError(error instanceof Error ? error.message : 'Gagal keluar dari akun. Coba lagi.');
+    }
+  };
   return <View style={[s.safeLight, { paddingLeft: insets.left, paddingRight: insets.right }]}>
     <StatusBar style="dark" />
     <ScrollView style={s.screenLight} contentContainerStyle={[s.accountPage, { paddingTop: topInset + 72, paddingHorizontal: gutter, alignItems: 'center' }]}>
       <View style={[s.responsiveInner, maxContentWidth ? { maxWidth: maxContentWidth } : null]}>
         <View style={s.accountIntro}>
-          <Text style={s.eyebrow}>TIXORA MEMBERSHIP</Text>
-          <Text style={s.accountTitle}>Akun & layanan</Text>
-          <Text style={s.bodyMuted}>Masuk untuk mengelola pesanan, tiket, dan informasi profil.</Text>
-          <View style={s.accountActions}>
-            <PrimaryButton title="Masuk" onPress={() => router.push('/login' as never)} />
-            <Pressable accessibilityRole="button" style={s.accountSignup} onPress={() => router.push('/register' as never)}>
-              <Text style={s.accountSignupText}>Buat akun</Text>
-            </Pressable>
-          </View>
-        </View>
-        {groups.map((group) => (
-          <View key={group.title} style={s.accountGroup}>
-            <Text style={s.accountGroupTitle}>{group.title}</Text>
-            <View style={s.accountGroupCard}>
-              {group.items.map(([title, href]) => (
-                <Pressable key={href} accessibilityRole="button" onPress={() => router.push(href as never)} style={s.accountLink}>
-                  <Text style={s.accountLinkText}>{title}</Text>
-                  <InterfaceIcon name="chevron-right" color="#8b5cf6" size={18} />
-                </Pressable>
-              ))}
+          <Text style={s.eyebrow}>{authenticated ? `AKUN ${user?.role?.toUpperCase() || ''}` : 'TIXORA MEMBERSHIP'}</Text>
+          <Text style={s.accountTitle}>{authenticated ? user?.name || 'Akun aktif' : 'Akun & layanan'}</Text>
+          <Text style={s.bodyMuted}>{!authRestored ? 'Memulihkan sesi akun...' : authenticated ? user?.email || 'Kamu sudah masuk.' : 'Masuk untuk mengelola akun dan melanjutkan pemesanan tiket.'}</Text>
+          {!authRestored ? null : authenticated ? (
+            <PrimaryButton title="Keluar dari akun" onPress={logout} />
+          ) : (
+            <View style={s.accountActions}>
+              <PrimaryButton title="Masuk" onPress={() => router.push('/login' as never)} />
+              <Pressable accessibilityRole="button" style={s.accountSignup} onPress={() => router.push('/register' as never)}>
+                <Text style={s.accountSignupText}>Buat akun</Text>
+              </Pressable>
             </View>
-          </View>
-        ))}
+          )}
+          {logoutError ? <Text accessibilityRole="alert" style={s.bodyMuted}>{logoutError}</Text> : null}
+        </View>
         <Text style={s.accountFootnote}>Tixora · Temukan momen musikmu.</Text>
       </View>
     </ScrollView>
@@ -703,6 +704,7 @@ function ArtistCatalog({ artists, loading, query, setQuery, error, authenticated
 function ConcertDetail({ item, isEvent, loading }: { item: ConcertEvent | Artist | null; isEvent: boolean; loading: boolean }) {
   const { insets, topInset, bottomInset, gutter, isNarrow, isTablet, isDesktop, maxContentWidth } = useResponsiveLayout();
   const posterHeight = isTablet || isDesktop ? 340 : isNarrow ? 200 : 250;
+  const [quantities, setQuantities] = useState<Record<string, number>>({});
 
   if (loading) return <View style={[s.safeLight, { paddingTop: topInset, paddingBottom: bottomInset, paddingLeft: insets.left, paddingRight: insets.right }]}>
     <StatusBar style="dark" />
@@ -734,16 +736,31 @@ function ConcertDetail({ item, isEvent, loading }: { item: ConcertEvent | Artist
             <Text style={s.detailInfoText}>{event.status === 'closed' ? 'Penjualan tiket ditutup' : `${event.total_remaining ?? '-'} tiket tersedia`}</Text>
           </View>
           <Text style={s.sectionHeading}>Kategori tiket</Text>
-          {event.ticket_categories?.map((ticket) => (
-            <View key={ticket.id} style={s.detailTicket}>
-              <View style={{ flex: 1 }}>
-                <Text style={s.detailTicketName}>{ticket.category_name}</Text>
-                <Text style={s.bodyMuted}>{ticket.remaining ?? '-'} tiket tersisa</Text>
+          {event.ticket_categories?.map((ticket) => {
+            const available = Number(ticket.remaining ?? 0);
+            const qty = quantities[String(ticket.id)] || 1;
+            const disabled = event.status !== 'open' || available < 1;
+            return <View key={ticket.id} style={[s.detailTicket, s.detailTicketStack]}>
+              <View style={s.detailTicketInfo}>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.detailTicketName}>{ticket.category_name}</Text>
+                  <Text style={s.bodyMuted}>{disabled ? event.status === 'closed' ? 'Penjualan ditutup' : 'Tiket habis' : `${available} tiket tersisa`}</Text>
+                </View>
+                <Text style={s.detailTicketPrice}>{rupiah(ticket.price)}</Text>
               </View>
-              <Text style={s.detailTicketPrice}>{rupiah(ticket.price)}</Text>
-            </View>
-          ))}
-          <PrimaryButton title={event.status === 'closed' ? 'Penjualan ditutup' : 'Pesan tiket'} disabled={event.status === 'closed'} onPress={() => openTicketFlow(`/checkout?eventId=${event.id}`)} />
+              <View style={s.ticketBuyRow}>
+                <View style={s.quantityControl}>
+                  <Pressable accessibilityRole="button" accessibilityLabel={`Kurangi jumlah ${ticket.category_name}`} disabled={disabled || qty <= 1} onPress={() => setQuantities((prev) => ({ ...prev, [String(ticket.id)]: Math.max(1, qty - 1) }))} style={[s.quantityButton, (disabled || qty <= 1) && s.quantityDisabled]}><Text style={s.quantityButtonText}>−</Text></Pressable>
+                  <Text accessibilityLabel={`${qty} tiket`} style={s.quantityValue}>{qty}</Text>
+                  <Pressable accessibilityRole="button" accessibilityLabel={`Tambah jumlah ${ticket.category_name}`} disabled={disabled || qty >= Math.min(4, available)} onPress={() => setQuantities((prev) => ({ ...prev, [String(ticket.id)]: Math.min(4, available, qty + 1) }))} style={[s.quantityButton, (disabled || qty >= Math.min(4, available)) && s.quantityDisabled]}><Text style={s.quantityButtonText}>+</Text></Pressable>
+                </View>
+                <Pressable accessibilityRole="button" disabled={disabled} onPress={() => {
+                  addCartItem({ ticketCategoryId: ticket.id, categoryName: ticket.category_name, price: Number(ticket.price), eventId: event.id, eventTitle: event.title, eventDate: event.event_date, eventLocation: event.location || 'Lokasi menyusul', eventPoster: event.poster }, qty);
+                  openTicketFlow('/checkout');
+                }} style={[s.addTicketButton, disabled && s.quantityDisabled]}><Text style={s.addTicketText}>{disabled ? 'Tidak tersedia' : 'Pilih tiket'}</Text></Pressable>
+              </View>
+            </View>;
+          })}
         </> : <>
           <Text style={s.sectionHeading}>Jadwal konser</Text>
           {artist.events?.length ? artist.events.map((concert) => <LandingEventCard key={concert.id} event={concert} />) : <EmptyState title="Belum ada jadwal konser" description="Jadwal konser untuk artis ini akan tampil di sini." />}
@@ -1316,6 +1333,16 @@ const s = StyleSheet.create({
   detailInfo: { borderRadius: 14, backgroundColor: 'white', borderWidth: 1, borderColor: '#e5deed', padding: 14, gap: 10 },
   detailInfoText: { color: C.ink, fontSize: 13, lineHeight: 19 },
   detailTicket: { backgroundColor: 'white', borderWidth: 1, borderColor: '#e5deed', borderRadius: 13, padding: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  detailTicketStack: { alignItems: 'stretch', flexDirection: 'column', gap: 12 },
+  detailTicketInfo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  ticketBuyRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 },
+  quantityControl: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#e5deed', borderRadius: 12, padding: 3, gap: 5 },
+  quantityButton: { width: 44, height: 44, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: '#f0ebff' },
+  quantityDisabled: { opacity: 0.45 },
+  quantityButtonText: { color: '#5b21b6', fontSize: 19, fontWeight: '800' },
+  quantityValue: { minWidth: 24, textAlign: 'center', color: '#211a39', fontSize: 13, fontWeight: '800' },
+  addTicketButton: { minHeight: 44, paddingHorizontal: 15, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: '#7048e8' },
+  addTicketText: { color: 'white', fontSize: 12, fontWeight: '800' },
   detailTicketName: { color: C.ink, fontSize: 14, fontWeight: '900' },
   detailTicketPrice: { color: '#071653', fontSize: 14, fontWeight: '900' },
   loadingScreen: { flex: 1, backgroundColor: C.pale, alignItems: 'center', justifyContent: 'center', gap: 10 },

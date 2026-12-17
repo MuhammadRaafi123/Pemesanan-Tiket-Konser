@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { Image } from 'expo-image';
 import Svg, { Path } from 'react-native-svg';
-import { forgotPassword, loginUser, registerUser, resetPassword, setAuthToken } from './api';
+import { forgotPassword, loginUser, registerUser, resetPassword, setAuthSession } from './api';
 import { useResponsiveLayout } from './useResponsiveLayout';
 
 const colors = {
@@ -124,6 +124,7 @@ export default function AuthScreen({ path, token, redirect }: { path: string; to
   const isReset = path.includes('forgot-token') || (path.includes('forgot-password') && token !== undefined);
   const resetToken = Array.isArray(token) ? token[0] : token;
   const redirectPath = Array.isArray(redirect) ? redirect[0] : redirect;
+  const authPath = (path: string) => `${path}${redirectPath ? `?redirect=${encodeURIComponent(redirectPath)}` : ''}`;
   const isForgot = !isRegister && !isReset && path.includes('forgot-password');
 
   const strength = [
@@ -203,7 +204,7 @@ export default function AuthScreen({ path, token, redirect }: { path: string; to
         setNotice('Password berhasil diubah. Kamu sekarang dapat masuk dengan password baru.');
       } else {
         const result = await loginUser({ email: email.trim(), password });
-        await setAuthToken(result.token);
+        await setAuthSession(result.token, result.user);
         const destination = redirectPath?.startsWith('/') && !redirectPath.startsWith('//')
           ? redirectPath
           : '/home';
@@ -252,9 +253,9 @@ export default function AuthScreen({ path, token, redirect }: { path: string; to
           <Text style={styles.invalidDescription}>
             Tautan pemulihan tidak ditemukan atau masa berlakunya telah habis. Minta tautan baru untuk membuat password.
           </Text>
-          <AuthButton title="Minta tautan baru" onPress={() => router.replace('/forgot-password' as never)} />
+          <AuthButton title="Minta tautan baru" onPress={() => router.replace(authPath('/forgot-password') as never)} />
         </View> : <>
-          {resetComplete ? <AuthButton title="Kembali ke login" onPress={() => router.replace('/login' as never)} /> : isRegister ? <>
+          {resetComplete ? <AuthButton title="Kembali ke login" onPress={() => router.replace(authPath('/login') as never)} /> : isRegister ? <>
             <AuthField label="Nama Lengkap" icon="user" value={name} onChangeText={setName} placeholder="Masukkan nama lengkap" />
             <AuthField label="Email" icon="mail" value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" />
             <AuthField label="No. Telepon" icon="phone" value={phone} onChangeText={setPhone} placeholder="0812 3456 7890" keyboardType="phone-pad" optional />
@@ -265,17 +266,17 @@ export default function AuthScreen({ path, token, redirect }: { path: string; to
             </View> : null}
             <AuthButton title={isSubmitting ? 'Membuat akun...' : 'Buat Akun Saya'} onPress={submit} disabled={isSubmitting} />
             <View style={styles.divider}><View style={styles.dividerLine} /><Text style={styles.dividerText}>atau</Text><View style={styles.dividerLine} /></View>
-            <AuthLink lead="Sudah punya akun?" label="Masuk di sini" href="/login" />
+            <AuthLink lead="Sudah punya akun?" label="Masuk di sini" href={authPath('/login')} />
           </> : isReset ? <>
             <AuthField label="Password baru" icon="lock" value={password} onChangeText={setPassword} placeholder="Buat password minimal 8 karakter" secureTextEntry showPassword={showPassword} onTogglePassword={() => setShowPassword((value) => !value)} />
             <AuthField label="Ulangi password baru" icon="shield" value={confirmPassword} onChangeText={setConfirmPassword} placeholder="Masukkan kembali password baru" secureTextEntry showPassword={showConfirmPassword} onTogglePassword={() => setShowConfirmPassword((value) => !value)} />
             <AuthButton title={isSubmitting ? 'Menyimpan password...' : 'Simpan password baru'} onPress={submit} disabled={isSubmitting} />
-            <Text style={styles.centeredLink} onPress={() => router.replace('/login' as never)}>Kembali ke halaman login</Text>
+            <Text style={styles.centeredLink} onPress={() => router.replace(authPath('/login') as never)}>Kembali ke halaman login</Text>
           </> : isForgot ? <>
             <AuthField label="Email terdaftar" icon="mail" value={email} onChangeText={setEmail} placeholder="nama@email.com" keyboardType="email-address" autoCapitalize="none" />
             <Text style={styles.helperText}>Tautan untuk membuat password baru akan dikirim ke alamat email ini.</Text>
             <AuthButton title={isSubmitting ? 'Mengirim tautan...' : 'Kirim tautan pemulihan'} onPress={submit} disabled={isSubmitting} />
-            <AuthLink lead="Sudah ingat password?" label="Kembali ke login" href="/login" />
+            <AuthLink lead="Sudah ingat password?" label="Kembali ke login" href={authPath('/login')} />
           </> : <>
             <AuthField label="Email" icon="mail" value={email} onChangeText={setEmail} placeholder="you@gmail.com" keyboardType="email-address" autoCapitalize="none" />
             <AuthField
@@ -288,11 +289,11 @@ export default function AuthScreen({ path, token, redirect }: { path: string; to
               secureTextEntry
               showPassword={showPassword}
               onTogglePassword={() => setShowPassword((value) => !value)}
-              rightAction={{ label: 'Lupa password?', onPress: () => router.push('/forgot-password' as never) }}
+              rightAction={{ label: 'Lupa password?', onPress: () => router.push(authPath('/forgot-password') as never) }}
             />
             <AuthButton title={isSubmitting ? 'Memproses...' : 'Masuk ke Tixora'} onPress={submit} disabled={isSubmitting} />
             <View style={styles.divider}><View style={styles.dividerLine} /><Text style={styles.dividerText}>atau</Text><View style={styles.dividerLine} /></View>
-            <AuthLink lead="Belum punya akun?" label="Buat akun gratis" href="/register" />
+            <AuthLink lead="Belum punya akun?" label="Buat akun gratis" href={authPath('/register')} />
           </>}
           {notice ? <Text accessibilityRole={noticeIsError ? 'alert' : 'text'} style={[styles.notice, !noticeIsError && styles.successNotice]}>{notice}</Text> : null}
         </>}

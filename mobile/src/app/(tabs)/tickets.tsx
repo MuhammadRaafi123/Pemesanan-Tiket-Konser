@@ -1,5 +1,5 @@
-import { GenericPage } from '@/components/mobile/AppScreen';
+import { CustomerTicketsScreen } from '@/components/mobile/CustomerScreens';
 
 export default function Tickets() {
-  return <GenericPage title="Tiket saya" subtitle="Tiket konsermu akan muncul di sini." />;
+  return <CustomerTicketsScreen />;
 }

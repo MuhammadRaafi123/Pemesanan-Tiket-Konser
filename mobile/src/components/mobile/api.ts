@@ -18,7 +18,9 @@ function getLocalApiUrl() {
 export const API_BASE = (process.env.EXPO_PUBLIC_API_URL || process.env.NEXT_PUBLIC_API_URL || getLocalApiUrl()).replace(/\/$/, '');
 
 const AUTH_TOKEN_KEY = 'tixora_auth_token';
+const AUTH_USER_KEY = 'tixora_auth_user';
 let authToken: string | null = null;
+let authUser: AuthUser | null = null;
 let authRestored = false;
 let authStorageError: string | null = null;
 const authListeners = new Set<() => void>();
@@ -35,6 +37,12 @@ function restoreWebAuth() {
   if (typeof window === 'undefined') return;
   try {
     authToken = window.localStorage.getItem(AUTH_TOKEN_KEY);
+    const storedUser = window.localStorage.getItem(AUTH_USER_KEY);
+    authUser = storedUser ? JSON.parse(storedUser) as AuthUser : null;
+    if (!authUser) {
+      authToken = null;
+      window.localStorage.removeItem(AUTH_TOKEN_KEY);
+    }
   } catch (error) {
     authStorageError = `Sesi login tidak dapat dipulihkan: ${getErrorMessage(error)}`;
   }
@@ -46,6 +54,12 @@ async function restoreNativeAuth() {
   try {
     const SecureStore = await import('expo-secure-store');
     authToken = await SecureStore.getItemAsync(AUTH_TOKEN_KEY);
+    const storedUser = await SecureStore.getItemAsync(AUTH_USER_KEY);
+    authUser = storedUser ? JSON.parse(storedUser) as AuthUser : null;
+    if (!authUser) {
+      authToken = null;
+      await SecureStore.deleteItemAsync(AUTH_TOKEN_KEY);
+    }
   } catch (error) {
     authStorageError = `Sesi login tidak dapat dipulihkan: ${getErrorMessage(error)}`;
   }
@@ -59,22 +73,33 @@ if (Platform.OS === 'web') {
   void restoreNativeAuth();
 }
 
-export async function setAuthToken(token: string | null) {
+export async function setAuthSession(token: string | null, user: AuthUser | null) {
   try {
     if (Platform.OS === 'web') {
       if (typeof window === 'undefined') throw new Error('Penyimpanan browser tidak tersedia.');
-      if (token) window.localStorage.setItem(AUTH_TOKEN_KEY, token);
-      else window.localStorage.removeItem(AUTH_TOKEN_KEY);
+      if (token && user) {
+        window.localStorage.setItem(AUTH_TOKEN_KEY, token);
+        window.localStorage.setItem(AUTH_USER_KEY, JSON.stringify(user));
+      } else {
+        window.localStorage.removeItem(AUTH_TOKEN_KEY);
+        window.localStorage.removeItem(AUTH_USER_KEY);
+      }
     } else {
       const SecureStore = await import('expo-secure-store');
-      if (token) await SecureStore.setItemAsync(AUTH_TOKEN_KEY, token);
-      else await SecureStore.deleteItemAsync(AUTH_TOKEN_KEY);
+      if (token && user) {
+        await SecureStore.setItemAsync(AUTH_TOKEN_KEY, token);
+        await SecureStore.setItemAsync(AUTH_USER_KEY, JSON.stringify(user));
+      } else {
+        await SecureStore.deleteItemAsync(AUTH_TOKEN_KEY);
+        await SecureStore.deleteItemAsync(AUTH_USER_KEY);
+      }
     }
   } catch (error) {
     throw new Error(`Sesi login tidak dapat disimpan: ${getErrorMessage(error)}`);
   }
 
   authToken = token;
+  authUser = token ? user : null;
   authStorageError = null;
   authRestored = true;
   notifyAuthListeners();
@@ -82,6 +107,10 @@ export async function setAuthToken(token: string | null) {
 
 export function isAuthenticated() {
   return Boolean(authToken);
+}
+
+export function getAuthUser() {
+  return authUser;
 }
 
 export function isAuthRestored() {
@@ -99,7 +128,7 @@ export function subscribeAuth(listener: () => void) {
   };
 }
 
-async function apiPost<T>(path: string, payload: unknown): Promise<T> {
+export async function apiPost<T>(path: string, payload: unknown): Promise<T> {
   const url = `${API_BASE}${path}`;
   let response: Response;
   try {
@@ -177,8 +206,38 @@ export async function apiGet<T>(path: string): Promise<T> {
     const reason = error instanceof Error ? error.message : 'Koneksi ditolak';
     throw new Error(`Tidak dapat menghubungi ${API_BASE}. ${reason}`);
   }
-  if (!response.ok) throw new Error(`API ${response.status} saat memuat ${path}`);
   const json = await response.json();
+  if (!response.ok) throw new Error(json?.message || `API ${response.status} saat memuat ${path}`);
+  if (!json || !Object.prototype.hasOwnProperty.call(json, 'data')) {
+    throw new Error(`Format respons API tidak sesuai (${path})`);
+  }
+  return json.data as T;
+}
+
+export async function apiPatch<T>(path: string, payload: unknown = {}): Promise<T> {
+  const url = `${API_BASE}${path}`;
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+      },
+      body: JSON.stringify(payload),
+    });
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : 'Koneksi ditolak';
+    throw new Error(`Tidak dapat menghubungi ${API_BASE}. ${reason}`);
+  }
+
+  let json: { data?: T; message?: string } | null;
+  try {
+    json = await response.json();
+  } catch {
+    throw new Error(`Respons API tidak valid (${path})`);
+  }
+  if (!response.ok) throw new Error(json?.message || `API ${response.status} saat memproses ${path}`);
   if (!json || !Object.prototype.hasOwnProperty.call(json, 'data')) {
     throw new Error(`Format respons API tidak sesuai (${path})`);
   }

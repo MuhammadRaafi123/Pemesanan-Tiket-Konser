@@ -2,22 +2,23 @@ import { router, Slot, usePathname } from 'expo-router';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { getAuthStorageError, isAuthRestored, isAuthenticated, subscribeAuth } from '@/components/mobile/api';
+import { getAuthStorageError, getAuthUser, isAuthRestored, isAuthenticated, subscribeAuth } from '@/components/mobile/api';
 import { useResponsiveLayout } from '@/components/mobile/useResponsiveLayout';
 
 const publicTabs = [
   { label: 'Beranda', href: '/', icon: 'home' },
   { label: 'Event', href: '/explore', icon: 'event' },
   { label: 'Artis', href: '/artists', icon: 'artist' },
+  { label: 'Akun', href: '/account', icon: 'account' },
 ] as const;
 
-const authenticatedTabs = [
+const customerTabs = [
   ...publicTabs,
   { label: 'Tiket', href: '/tickets', icon: 'ticket' },
   { label: 'Pesanan', href: '/orders', icon: 'orders' },
 ] as const;
 
-type Tab = (typeof authenticatedTabs)[number];
+type Tab = (typeof customerTabs)[number];
 type TabIconName = Tab['icon'];
 
 function NavigationTab({ tab, selected, onPress }: { tab: Tab; selected: boolean; onPress: () => void }) {
@@ -65,6 +66,7 @@ function TabIcon({ name, color }: { name: TabIconName; color: string }) {
     home: 'M3 10.5 12 3l9 7.5 M5 9.5V21h14V9.5 M9 21v-7h6v7',
     event: 'M4 5h16v16H4z M8 3v4 M16 3v4 M4 10h16 M8 14h2 M14 14h2 M8 18h2',
     artist: 'M20 21a8 8 0 0 0-16 0 M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8',
+    account: 'M20 21a8 8 0 0 0-16 0 M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8',
     ticket: 'M2 9a3 3 0 0 1 0 6v5h20v-5a3 3 0 0 1 0-6V4H2z M13 4v2 M13 10v2 M13 16v2',
     orders: 'M5 3h14v18H5z M8 8h8 M8 12h8 M8 16h5',
   };
@@ -79,9 +81,19 @@ export default function TabsLayout() {
   const activePath = pathname.replace(/\/$/, '') || '/';
   const authRestored = useSyncExternalStore(subscribeAuth, isAuthRestored, () => false);
   const authenticated = useSyncExternalStore(subscribeAuth, isAuthenticated, () => false);
+  const authUser = useSyncExternalStore(subscribeAuth, getAuthUser, () => null);
   const authStorageError = useSyncExternalStore(subscribeAuth, getAuthStorageError, () => null);
   const { bottomInset, insets, gutter } = useResponsiveLayout();
-  const tabs = authenticated ? authenticatedTabs : publicTabs;
+  const isCustomer = authenticated && authUser?.role === 'customer';
+  const tabs = isCustomer ? customerTabs : publicTabs;
+
+  useEffect(() => {
+    if (!authRestored) return;
+    const isCustomerRoute = activePath === '/orders' || activePath.startsWith('/orders/') || activePath === '/tickets' || activePath.startsWith('/tickets/');
+    if (isCustomerRoute && !isCustomer) {
+      router.replace(authenticated ? '/account' as never : '/login' as never);
+    }
+  }, [activePath, authRestored, authenticated, isCustomer]);
 
   if (!authRestored) return <View style={styles.loadingRoot}><ActivityIndicator color="#6d28d9" /></View>;
 

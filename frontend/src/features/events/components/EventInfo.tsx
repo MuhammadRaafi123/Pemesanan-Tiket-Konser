@@ -4,6 +4,7 @@ import { CalendarDays, CheckCircle2, Clock3, Info, MapPin, Ticket, Users } from 
 import type { Event } from "../types";
 import { Reveal } from "@/components/shared/Reveal";
 import { formatEventDate, formatEventTime } from "@/lib/format";
+import { getEventGoogleMapsUrl } from "../googleMaps";
 
 interface EventInfoProps {
   event: Event;
@@ -61,10 +62,10 @@ export function EventInfo({ event }: EventInfoProps) {
             </span>
             <div>
               <p className="text-[10px] font-bold uppercase tracking-wider text-[#6264b5]">Lokasi acara</p>
-              <h2 className="mt-1 text-lg font-bold text-[#071653] sm:text-xl">
+              <a href={getEventGoogleMapsUrl(event)} target="_blank" rel="noopener noreferrer" className="mt-1 block text-lg font-bold text-[#6264b5] underline decoration-[#c8b7db] underline-offset-4 hover:text-[#51539f] sm:text-xl" aria-label="Buka lokasi acara di Google Maps">
                 {event.venue || event.location || "Lokasi belum tersedia"}
-              </h2>
-              {event.venue && event.location ? <p className="mt-1 text-xs text-[#5c6482]">{event.location}</p> : null}
+              </a>
+              {event.address || event.location_detail?.address ? <p className="mt-1 text-xs text-[#5c6482]">{event.address || event.location_detail?.address}</p> : event.venue && event.location ? <p className="mt-1 text-xs text-[#5c6482]">{event.location}</p> : null}
             </div>
           </div>
 

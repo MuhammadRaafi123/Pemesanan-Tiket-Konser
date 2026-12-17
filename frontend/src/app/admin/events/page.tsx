@@ -22,10 +22,11 @@ import { getApiErrorMessage } from "@/lib/apiError";
 import { formatEventDate } from "@/lib/format";
 import { resolveMediaUrl } from "@/lib/media";
 import type { Event } from "@/features/events/types";
-import { GENRES } from "@/features/events/genres";
+import { GENRES, matchesGenreValue } from "@/features/events/genres";
 import { adminQueryDefaults, adminQueryKeys, fetchAdminArtistsList, fetchAdminEventList } from "@/features/admin/queries";
 import { useAuthStore } from "@/stores/authStore";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { fetchLocations } from "@/features/locations/api";
 
 type EventStatusFilter = "all" | "open" | "closed";
 type PerformanceFormValue = {
@@ -83,6 +84,11 @@ export default function AdminEventsPage() {
     queryKey: adminQueryKeys.artists,
     queryFn: fetchAdminArtistsList,
   });
+  const locationsQuery = useQuery({
+    ...adminQueryDefaults,
+    queryKey: ["admin", "event-location-suggestions"],
+    queryFn: () => fetchLocations({ limit: 100, sort: "name" }),
+  });
   const events = useMemo(() => eventsQuery.data ?? [], [eventsQuery.data]);
   const artists = useMemo(() => artistsQuery.data ?? [], [artistsQuery.data]);
   const loading = eventsQuery.isPending || artistsQuery.isPending;
@@ -119,6 +125,7 @@ export default function AdminEventsPage() {
     return [...new Map(categories.map((category) => [category.toLocaleLowerCase("id"), category])).values()];
   }, [customGenres, events]);
   const [location, setLocation] = useState("");
+  const [address, setAddress] = useState("");
   const [eventDate, setEventDate] = useState("");
   const [status, setStatus] = useState<"open" | "closed">("open");
   const [poster, setPoster] = useState<File | null>(null);
@@ -160,6 +167,7 @@ export default function AdminEventsPage() {
     setCustomGenres([]);
     setNewGenreCategory("");
     setLocation("");
+    setAddress("");
     setEventDate("");
     setStatus("open");
     setPoster(null);
@@ -207,6 +215,7 @@ export default function AdminEventsPage() {
     setCustomGenres(savedGenres.filter((value) => !GENRES.some((item) => matchesGenreValue(value, item.id))));
     setNewGenreCategory("");
     setLocation(event.location);
+    setAddress(event.address || event.location_detail?.address || "");
     setEventDate(localDateTimeValue(event.event_date));
     setStatus(event.status);
     setPoster(null);
@@ -269,6 +278,7 @@ export default function AdminEventsPage() {
       body.append("description", description.trim());
       body.append("genre", genre.trim());
       body.append("location", location.trim());
+      body.append("address", address.trim());
       body.append("event_date", jakartaDateTimeIso(eventDate));
       body.append("status", status);
       body.append(
@@ -923,10 +933,37 @@ export default function AdminEventsPage() {
                     minLength={3}
                     maxLength={255}
                     value={location}
-                    onChange={(event) => setLocation(event.target.value)}
-                    placeholder="Nama venue, kota"
+                    list="event-venue-suggestions"
+                    onChange={(event) => {
+                      const nextLocation = event.target.value;
+                      setLocation(nextLocation);
+                      const selectedVenue = locationsQuery.data?.find((venue) => venue.name === nextLocation);
+                      if (selectedVenue?.address) setAddress(selectedVenue.address);
+                    }}
+                    placeholder="Ketik nama venue, GOR, stadion, atau kota"
                     className={field}
                   />
+                  <datalist id="event-venue-suggestions">
+                    {(locationsQuery.data ?? []).map((venue) => (
+                      <option key={venue.id} value={venue.name} label={`${venue.city}, ${venue.province} — ${venue.address ?? "alamat belum tersedia"}`} />
+                    ))}
+                  </datalist>
+                </label>
+                <label className="block space-y-1.5">
+                  <span className="text-xs font-medium text-[#d8d1c1]">Alamat venue</span>
+                  <input
+                    maxLength={500}
+                    value={address}
+                    list="event-address-suggestions"
+                    onChange={(event) => setAddress(event.target.value)}
+                    placeholder="Pilih venue atau ketik alamat lengkap"
+                    className={field}
+                  />
+                  <datalist id="event-address-suggestions">
+                    {(locationsQuery.data ?? []).filter((venue) => venue.address).map((venue) => (
+                      <option key={venue.id} value={venue.address} label={`${venue.name} — ${venue.city}`} />
+                    ))}
+                  </datalist>
                 </label>
                 <label className="block space-y-1.5">
                   <span className="text-xs font-medium text-[#d8d1c1]">Tanggal & waktu</span>

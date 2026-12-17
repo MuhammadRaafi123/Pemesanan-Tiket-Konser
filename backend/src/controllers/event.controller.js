@@ -30,7 +30,11 @@ const saveEventWithPerformances = async (eventId, event, poster) => {
   }
   const { data: eventWithSetlist, error: setlistError } = await supabase
     .from("events")
-    .update({ setlist: event.setlist ?? [], genre: event.genre?.trim() || null })
+    .update({
+      setlist: event.setlist ?? [],
+      genre: event.genre?.trim() || null,
+      address: event.address?.trim() || null,
+    })
     .eq("id", savedEvent.id)
     .select()
     .single();

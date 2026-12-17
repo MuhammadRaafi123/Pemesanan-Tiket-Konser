@@ -90,6 +90,7 @@ export interface Event {
   title: string;
   description: string;
   location: string;
+  address?: string | null;
   venue?: string;
   event_date: string;
   poster?: string;

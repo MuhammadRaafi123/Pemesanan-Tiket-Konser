@@ -7,6 +7,7 @@ import type { Event } from "../types";
 import { formatCurrency, formatEventDate, formatEventTime } from "@/lib/format";
 import { shouldBypassImageOptimization, resolveMediaUrl } from "@/lib/media";
 import { usePathname } from "next/navigation";
+import { getEventGoogleMapsUrl } from "../googleMaps";
 
 interface EventCardProps {
   event: Event;
@@ -103,10 +104,10 @@ export function EventCard({ event }: EventCardProps) {
               </span>
             </span>
 
-            <span className="flex max-w-[50%] min-w-0 items-center gap-1.5 rounded-lg bg-[#071653]/75 px-2.5 py-1.5 font-medium text-white backdrop-blur">
+            <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); window.open(getEventGoogleMapsUrl(event), "_blank", "noopener,noreferrer"); }} aria-label="Buka lokasi acara di Google Maps" className="flex max-w-[50%] min-w-0 items-center gap-1.5 rounded-lg bg-[#071653]/75 px-2.5 py-1.5 text-left font-medium text-white backdrop-blur hover:bg-[#6264b5]">
               <MapPin className="h-3.5 w-3.5 shrink-0 text-[#d5baff]" />
               <span className="truncate">{event.location}</span>
-            </span>
+            </button>
           </div>
         </div>
 
@@ -133,10 +134,10 @@ export function EventCard({ event }: EventCardProps) {
             </h3>
 
             {/* Venue & Location */}
-            <p className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-[#5c6482]">
+            <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); window.open(getEventGoogleMapsUrl(event), "_blank", "noopener,noreferrer"); }} aria-label="Buka lokasi acara di Google Maps" className="mt-1.5 flex max-w-full items-center gap-1.5 text-left text-xs font-medium text-[#5c6482] hover:text-[#6264b5]">
               <MapPin className="h-3.5 w-3.5 shrink-0 text-[#6264b5]" />
-              <span className="truncate">{event.venue || event.location}</span>
-            </p>
+              <span className="truncate underline decoration-[#c8b7db] underline-offset-2">{event.venue || event.location}</span>
+            </button>
             <p className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-[#5c6482]">
               <Clock className="h-3.5 w-3.5 shrink-0 text-[#6264b5]" />
               <span>Mulai {event.start_time || formatEventTime(event.event_date)} WIB</span>

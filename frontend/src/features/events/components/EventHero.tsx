@@ -20,6 +20,7 @@ import { useToast } from "@/components/shared/ToastProvider";
 import { formatEventDate, formatEventTime } from "@/lib/format";
 import { shouldBypassImageOptimization, resolveMediaUrl } from "@/lib/media";
 import { usePathname } from "next/navigation";
+import { getEventGoogleMapsUrl } from "../googleMaps";
 
 interface EventHeroProps {
   event: Event;
@@ -267,9 +268,11 @@ export function EventHero({ event }: EventHeroProps) {
                     <span className="text-[10px] font-bold uppercase tracking-wider text-[#5c6482]">
                       {label}
                     </span>
-                    <span className="mt-0.5 block text-xs font-bold leading-snug text-[#071653] sm:text-sm">
-                      {value}
-                    </span>
+                    {label === "Lokasi & Venue" ? (
+                      <a href={getEventGoogleMapsUrl(event)} target="_blank" rel="noopener noreferrer" className="mt-0.5 block text-xs font-bold leading-snug text-[#6264b5] underline decoration-[#c8b7db] underline-offset-4 hover:text-[#51539f] sm:text-sm">{value}</a>
+                    ) : (
+                      <span className="mt-0.5 block text-xs font-bold leading-snug text-[#071653] sm:text-sm">{value}</span>
+                    )}
                   </div>
                 </div>
               ))}

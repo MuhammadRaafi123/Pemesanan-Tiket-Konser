@@ -94,6 +94,8 @@ CREATE TABLE events (
 
     location VARCHAR(255) NOT NULL,
 
+    address VARCHAR(500),
+
     event_date TIMESTAMPTZ NOT NULL,
 
     poster TEXT,

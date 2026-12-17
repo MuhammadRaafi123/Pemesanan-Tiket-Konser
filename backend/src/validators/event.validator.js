@@ -106,6 +106,8 @@ export const createEventSchema = z.object({
       .min(3, "Lokasi minimal 3 karakter")
       .max(255, "Lokasi maksimal 255 karakter"),
 
+    address: z.string().trim().max(500, "Alamat maksimal 500 karakter").optional(),
+
     event_date: z
       .string()
       .datetime({
@@ -139,6 +141,8 @@ export const updateEventSchema = z.object({
       .string()
       .min(3, "Lokasi minimal 3 karakter")
       .max(255, "Lokasi maksimal 255 karakter"),
+
+    address: z.string().trim().max(500, "Alamat maksimal 500 karakter").optional(),
 
     event_date: z
       .string()

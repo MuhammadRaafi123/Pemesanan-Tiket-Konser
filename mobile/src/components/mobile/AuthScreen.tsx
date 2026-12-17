@@ -205,9 +205,9 @@ export default function AuthScreen({ path, token, redirect }: { path: string; to
       } else {
         const result = await loginUser({ email: email.trim(), password });
         await setAuthSession(result.token, result.user);
-        const destination = redirectPath?.startsWith('/') && !redirectPath.startsWith('//')
-          ? redirectPath
-          : '/home';
+        const isAdminRole = ['staff', 'admin', 'super_admin'].includes(result.user.role);
+        const safeRedirect = redirectPath?.startsWith('/') && !redirectPath.startsWith('//') ? redirectPath : null;
+        const destination = isAdminRole ? '/admin' : safeRedirect || '/home';
         router.replace(destination as never);
       }
     } catch (error) {

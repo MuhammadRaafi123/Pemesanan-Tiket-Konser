@@ -105,6 +105,23 @@ export async function setAuthSession(token: string | null, user: AuthUser | null
   notifyAuthListeners();
 }
 
+export async function updateAuthUser(user: AuthUser) {
+  if (!authToken) throw new Error('Sesi login sudah berakhir. Silakan masuk kembali.');
+  try {
+    if (Platform.OS === 'web') {
+      if (typeof window === 'undefined') throw new Error('Penyimpanan browser tidak tersedia.');
+      window.localStorage.setItem(AUTH_USER_KEY, JSON.stringify(user));
+    } else {
+      const SecureStore = await import('expo-secure-store');
+      await SecureStore.setItemAsync(AUTH_USER_KEY, JSON.stringify(user));
+    }
+  } catch (error) {
+    throw new Error(`Profil sesi tidak dapat disimpan: ${getErrorMessage(error)}`);
+  }
+  authUser = user;
+  notifyAuthListeners();
+}
+
 export function isAuthenticated() {
   return Boolean(authToken);
 }
@@ -231,6 +248,72 @@ export async function apiPatch<T>(path: string, payload: unknown = {}): Promise<
     throw new Error(`Tidak dapat menghubungi ${API_BASE}. ${reason}`);
   }
 
+  let json: { data?: T; message?: string } | null;
+  try {
+    json = await response.json();
+  } catch {
+    throw new Error(`Respons API tidak valid (${path})`);
+  }
+  if (!response.ok) throw new Error(json?.message || `API ${response.status} saat memproses ${path}`);
+  if (!json || !Object.prototype.hasOwnProperty.call(json, 'data')) {
+    throw new Error(`Format respons API tidak sesuai (${path})`);
+  }
+  return json.data as T;
+}
+
+async function apiWrite<T>(path: string, method: 'PUT' | 'DELETE', payload?: unknown): Promise<T> {
+  const isForm = typeof FormData !== 'undefined' && payload instanceof FormData;
+  const url = `${API_BASE}${path}`;
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method,
+      headers: {
+        ...(!isForm && payload !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+      },
+      ...(payload !== undefined ? { body: isForm ? payload as FormData : JSON.stringify(payload) } : {}),
+    });
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : 'Koneksi ditolak';
+    throw new Error(`Tidak dapat menghubungi ${API_BASE}. ${reason}`);
+  }
+
+  let json: { data?: T; message?: string } | null = null;
+  try {
+    json = await response.json();
+  } catch {
+    if (response.ok && response.status === 204) return undefined as T;
+    throw new Error(`Respons API tidak valid (${path})`);
+  }
+  if (!response.ok) throw new Error(json?.message || `API ${response.status} saat memproses ${path}`);
+  if (!json || !Object.prototype.hasOwnProperty.call(json, 'data')) {
+    throw new Error(`Format respons API tidak sesuai (${path})`);
+  }
+  return json.data as T;
+}
+
+export function apiPut<T>(path: string, payload: unknown) {
+  return apiWrite<T>(path, 'PUT', payload);
+}
+
+export function apiDelete<T>(path: string) {
+  return apiWrite<T>(path, 'DELETE');
+}
+
+export async function apiUpload<T>(path: string, payload: FormData, method: 'POST' | 'PUT' = 'POST') {
+  const url = `${API_BASE}${path}`;
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method,
+      headers: authToken ? { Authorization: `Bearer ${authToken}` } : undefined,
+      body: payload,
+    });
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : 'Koneksi ditolak';
+    throw new Error(`Tidak dapat menghubungi ${API_BASE}. ${reason}`);
+  }
   let json: { data?: T; message?: string } | null;
   try {
     json = await response.json();

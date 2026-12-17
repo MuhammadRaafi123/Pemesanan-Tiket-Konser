@@ -174,6 +174,24 @@ export const getEventById = async (
   }
 };
 
+export const getBookedSeats = async (req, res, next) => {
+  try {
+    const categoryId = Number(req.query.categoryId);
+    if (!Number.isInteger(categoryId) || categoryId <= 0) return errorResponse(res, "Kategori tiket tidak valid", 400);
+    const { data: category, error: categoryError } = await supabase.from("ticket_categories").select("id").eq("id", categoryId).eq("event_id", req.params.id).maybeSingle();
+    if (categoryError) throw categoryError;
+    if (!category) return errorResponse(res, "Kategori tiket tidak ditemukan", 404);
+    const { data, error } = await supabase
+      .from("ticket_seat_reservations")
+      .select("seat_number, orders!inner(status,expires_at)")
+      .eq("ticket_category_id", categoryId);
+    if (error) throw error;
+    const now = Date.now();
+    const booked = (data || []).filter((seat) => seat.orders?.status === "paid" || (seat.orders?.status === "pending" && seat.orders?.expires_at && new Date(seat.orders.expires_at).getTime() > now)).map((seat) => seat.seat_number);
+    return successResponse(res, "Kursi yang sudah dipesan berhasil diambil", booked);
+  } catch (error) { next(error); }
+};
+
 
 export const createEvent = async (
   req,

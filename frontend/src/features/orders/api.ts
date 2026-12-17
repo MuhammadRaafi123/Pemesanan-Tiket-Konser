@@ -83,7 +83,7 @@ export async function fetchOrderById(id: number | string): Promise<Order | null>
 }
 
 export async function createOrder(payload: {
-  items: { ticket_category_id: number | string; qty: number }[];
+  items: { ticket_category_id: number | string; qty: number; seat_numbers: string[] }[];
 }): Promise<Order> {
   const response = await api.post<ApiResponse<{ order: Order; items: OrderItem[] }>>("/orders", payload);
   if (response.data?.data?.order) {

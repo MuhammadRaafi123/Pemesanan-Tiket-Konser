@@ -87,6 +87,7 @@ export function OrderCard({ order, now }: OrderCardProps) {
                 <span className="text-[#5c6482]">
                   <strong className="font-mono text-[#071653]">{item.qty}×</strong>{" "}
                   {item.ticket_categories?.category_name || "Tiket konser"}
+                  {item.ticket_seat_reservations?.length ? <span className="mt-1 block font-semibold text-violet-700">Kursi: {item.ticket_seat_reservations.map((seat) => seat.seat_number).join(", ")}</span> : null}
                 </span>
                 <span className="font-mono font-bold text-[#071653]">{formatCurrency(item.subtotal)}</span>
               </li>

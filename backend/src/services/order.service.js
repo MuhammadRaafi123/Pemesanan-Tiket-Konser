@@ -115,6 +115,8 @@ export const createOrderService = async (
   }
 
   await ensureDemoCatalog(ticketCategoryIds);
+  const { error: expiryError } = await supabase.rpc("expire_pending_orders");
+  if (expiryError) throw expiryError;
 
 
   // =========================================
@@ -200,6 +202,7 @@ export const createOrderService = async (
   // =========================================
 
   const reservedTickets = [];
+  let createdOrderId = null;
 
   try {
 
@@ -372,6 +375,7 @@ export const createOrderService = async (
     if (orderError) {
       throw orderError;
     }
+    createdOrderId = order.id;
 
 
     // =========================================
@@ -403,6 +407,23 @@ export const createOrderService = async (
       throw orderItemsError;
     }
 
+    const seatReservations = items.flatMap((item) => item.seat_numbers.map((seat_number) => ({
+      ticket_category_id: item.ticket_category_id,
+      order_id: order.id,
+      seat_number,
+    })));
+    const { error: seatError } = await supabase
+      .from("ticket_seat_reservations")
+      .insert(seatReservations);
+    if (seatError) {
+      if (seatError.code === "23505") {
+        const conflict = new Error("Salah satu kursi baru saja dipilih orang lain. Silakan pilih kursi yang masih tersedia.");
+        conflict.statusCode = 409;
+        throw conflict;
+      }
+      throw seatError;
+    }
+
 
     // =========================================
     // RETURN
@@ -416,6 +437,10 @@ export const createOrderService = async (
     };
 
   } catch (error) {
+
+    if (createdOrderId) {
+      await supabase.from("orders").delete().eq("id", createdOrderId);
+    }
 
     // =========================================
     // RELEASE RESERVATION

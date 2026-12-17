@@ -21,9 +21,15 @@ export const createOrderSchema = z.object({
               "Jumlah tiket harus lebih dari 0"
             )
             .max(4, "Maksimal 4 tiket untuk setiap kategori"),
+          seat_numbers: z.array(z.string().trim().min(1).max(30)).min(1).max(4),
         })
       )
       .min(1, "Minimal harus memilih 1 tiket"),
+  }).superRefine((body, ctx) => {
+    for (const [index, item] of body.items.entries()) {
+      if (item.seat_numbers.length !== item.qty) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["items", index, "seat_numbers"], message: "Jumlah kursi harus sama dengan jumlah tiket" });
+      if (new Set(item.seat_numbers).size !== item.seat_numbers.length) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["items", index, "seat_numbers"], message: "Nomor kursi tidak boleh duplikat" });
+    }
   }),
 });
 

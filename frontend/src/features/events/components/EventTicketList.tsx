@@ -8,6 +8,7 @@ import { Reveal } from "@/components/shared/Reveal";
 import { useCartStore } from "@/stores/cartStore";
 import { useToast } from "@/components/shared/ToastProvider";
 import { formatCurrency } from "@/lib/format";
+import api from "@/lib/axios";
 
 interface EventTicketListProps {
   event: Event;
@@ -22,6 +23,10 @@ export function EventTicketList({ event }: EventTicketListProps) {
 
   const categories = event.ticket_categories || [];
   const [quantities, setQuantities] = useState<Record<string | number, number>>({});
+  const [activeCategory, setActiveCategory] = useState<string | number | null>(null);
+  const [bookedSeats, setBookedSeats] = useState<string[]>([]);
+  const [selectedSeats, setSelectedSeats] = useState<string[]>([]);
+  const [loadingSeats, setLoadingSeats] = useState(false);
 
   const handleQtyChange = (catId: string | number, delta: number, max: number) => {
     setQuantities((prev) => {
@@ -31,7 +36,7 @@ export function EventTicketList({ event }: EventTicketListProps) {
     });
   };
 
-  const handleBuyTicket = (cat: TicketCategory) => {
+  const handleBuyTicket = async (cat: TicketCategory) => {
     const qty = quantities[cat.id] || 1;
     const available = cat.available ?? cat.remaining;
     if (event.status !== "open") {
@@ -43,6 +48,22 @@ export function EventTicketList({ event }: EventTicketListProps) {
       return;
     }
 
+    if (activeCategory !== cat.id) {
+      setActiveCategory(cat.id);
+      setSelectedSeats([]);
+      setLoadingSeats(true);
+      try {
+        const response = await api.get<{ data: string[] }>(`/events/${event.id}/seats`, { params: { categoryId: cat.id } });
+        setBookedSeats(response.data.data || []);
+      } catch {
+        error("Gagal memuat kursi. Silakan coba lagi.");
+      } finally { setLoadingSeats(false); }
+      return;
+    }
+    if (selectedSeats.length !== qty) {
+      error(`Pilih tepat ${qty} nomor kursi terlebih dahulu.`);
+      return;
+    }
     addItem(
       {
         ticketCategoryId: cat.id,
@@ -56,6 +77,7 @@ export function EventTicketList({ event }: EventTicketListProps) {
         artistName: event.artists?.name,
       },
       qty,
+      selectedSeats,
     );
 
     success(`${qty}x tiket ${cat.category_name} berhasil ditambahkan ke pesanan!`);
@@ -230,9 +252,23 @@ export function EventTicketList({ event }: EventTicketListProps) {
                       }`}
                     >
                       <ShoppingBag className="h-4 w-4" />
-                      <span>{isSoldOut ? "Habis Terjual" : "Pesan Tiket"}</span>
+                      <span>{isSoldOut ? "Habis Terjual" : activeCategory === cat.id ? "Lanjutkan" : "Pesan Tiket"}</span>
                     </button>
                   </div>
+                  {activeCategory === cat.id ? (
+                    <div className="w-full border-t border-[#e8e5ef] pt-3 lg:w-64">
+                      <p className="text-xs font-bold text-[#071653]">Pilih {qty} kursi · {selectedSeats.length} dipilih</p>
+                      {loadingSeats ? <p className="mt-2 text-xs text-[#5c6482]">Memuat kursi...</p> : (
+                        <div className="mt-2 grid max-h-40 grid-cols-5 gap-1.5 overflow-y-auto">
+                          {Array.from({ length: Math.max(0, cat.quota) }, (_, index) => `${cat.category_name.replace(/[^A-Za-z0-9]/g, "").slice(0, 3).toUpperCase()}-${String(index + 1).padStart(3, "0")}`).map((seat) => {
+                            const unavailable = bookedSeats.includes(seat);
+                            const selected = selectedSeats.includes(seat);
+                            return <button key={seat} type="button" disabled={unavailable || (!selected && selectedSeats.length >= qty)} onClick={() => setSelectedSeats((current) => selected ? current.filter((item) => item !== seat) : [...current, seat])} className={`rounded-lg border px-1 py-2 text-[9px] font-bold ${unavailable ? "cursor-not-allowed border-gray-200 bg-gray-100 text-gray-400 line-through" : selected ? "border-violet-600 bg-violet-600 text-white" : "border-[#e8e5ef] bg-white text-[#5c6482] hover:border-violet-400"}`}>{seat}</button>;
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  ) : null}
                 </div>
               </div>
             </Reveal>

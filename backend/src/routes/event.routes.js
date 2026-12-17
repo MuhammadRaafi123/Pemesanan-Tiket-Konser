@@ -3,6 +3,7 @@ import express from "express";
 import {
   getEvents,
   getEventById,
+  getBookedSeats,
   createEvent,
   updateEvent,
   deleteEvent,
@@ -40,6 +41,11 @@ router.get(
 
 
 // GET EVENT BY ID
+router.get(
+  "/:id/seats",
+  getBookedSeats
+);
+
 router.get(
   "/:id",
   getEventById

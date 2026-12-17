@@ -7,6 +7,7 @@ export interface CartItem {
   categoryName: string;
   price: number;
   qty: number;
+  seatNumbers: string[];
   eventId: number | string;
   eventTitle: string;
   eventDate: string;
@@ -17,7 +18,7 @@ export interface CartItem {
 
 interface CartState {
   items: CartItem[];
-  addItem: (item: Omit<CartItem, "qty">, qty?: number) => void;
+  addItem: (item: Omit<CartItem, "qty" | "seatNumbers">, qty?: number, seatNumbers?: string[]) => void;
   updateQty: (ticketCategoryId: number | string, qty: number) => void;
   removeItem: (ticketCategoryId: number | string) => void;
   clearCart: () => void;
@@ -28,7 +29,7 @@ interface CartState {
 export const useCartStore = create<CartState>((set, get) => ({
   items: [],
 
-  addItem: (newItem, qty = 1) => {
+  addItem: (newItem, qty = 1, seatNumbers = []) => {
     set((state) => {
       const existing = state.items.find(
         (i) => i.ticketCategoryId === newItem.ticketCategoryId
@@ -38,14 +39,14 @@ export const useCartStore = create<CartState>((set, get) => ({
         return {
           items: state.items.map((i) =>
             i.ticketCategoryId === newItem.ticketCategoryId
-              ? { ...i, qty: i.qty + qty }
+              ? { ...i, qty: i.qty + qty, seatNumbers: [...i.seatNumbers, ...seatNumbers] }
               : i
           ),
         };
       }
 
       return {
-        items: [...state.items, { ...newItem, qty }],
+        items: [...state.items, { ...newItem, qty, seatNumbers }],
       };
     });
   },
@@ -57,7 +58,7 @@ export const useCartStore = create<CartState>((set, get) => ({
     }
     set((state) => ({
       items: state.items.map((i) =>
-        i.ticketCategoryId === ticketCategoryId ? { ...i, qty } : i
+        i.ticketCategoryId === ticketCategoryId ? { ...i, qty, seatNumbers: i.seatNumbers.slice(0, qty) } : i
       ),
     }));
   },

@@ -58,6 +58,7 @@ export default function CheckoutPage() {
         items: items.map((item) => ({
           ticket_category_id: item.ticketCategoryId,
           qty: item.qty,
+          seat_numbers: item.seatNumbers,
         })),
       });
 
@@ -131,12 +132,13 @@ export default function CheckoutPage() {
                           <span className="inline-flex items-center gap-1.5"><CalendarDays className="h-3.5 w-3.5 text-[#a38ae9]" />Tiket elektronik</span>
                         </div>
                         <p className="mt-3 text-sm font-bold text-[#51486c]">{formatCurrency(item.price)} <span className="font-medium text-[#a39bb5]">/ tiket</span></p>
+                        <p className="mt-1 text-xs font-semibold text-[#7048e8]">Kursi: {item.seatNumbers.join(", ") || "Belum dipilih"}</p>
                       </div>
                       <div className="flex items-center justify-between gap-4 sm:justify-end">
                         <div className="flex items-center rounded-full border border-[#e9e4f3] bg-white p-1 shadow-sm">
                           <button type="button" onClick={() => updateQty(item.ticketCategoryId, item.qty - 1)} className="flex h-8 w-8 items-center justify-center rounded-full text-[#817994] transition hover:bg-[#f0ebff] hover:text-[#7048e8]" aria-label="Kurangi jumlah"><Minus className="h-3.5 w-3.5" /></button>
                           <span className="w-9 text-center text-sm font-bold tabular-nums text-[#211a39]">{item.qty}</span>
-                          <button type="button" onClick={() => updateQty(item.ticketCategoryId, item.qty + 1)} className="flex h-8 w-8 items-center justify-center rounded-full text-[#817994] transition hover:bg-[#f0ebff] hover:text-[#7048e8]" aria-label="Tambah jumlah"><Plus className="h-3.5 w-3.5" /></button>
+                          <button type="button" disabled className="flex h-8 w-8 cursor-not-allowed items-center justify-center rounded-full text-[#817994] opacity-30" aria-label="Tambah jumlah"><Plus className="h-3.5 w-3.5" /></button>
                         </div>
                         <button type="button" onClick={() => removeItem(item.ticketCategoryId)} className="flex h-10 w-10 items-center justify-center rounded-full border border-[#eeeaf6] bg-white text-[#a39bb5] transition hover:border-[#ffd4cf] hover:bg-[#fff1ef] hover:text-[#df6659]" aria-label="Hapus dari keranjang"><Trash2 className="h-4 w-4" /></button>
                       </div>

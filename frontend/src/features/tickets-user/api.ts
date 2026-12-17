@@ -24,6 +24,8 @@ export async function fetchMyTickets(): Promise<UserTicket[]> {
       holder_name: order.users?.name || "Pemegang tiket",
       qr_code: order.qr_code,
       quantity: order.order_items?.reduce((total, item) => total + item.qty, 0) || 1,
+      seatNumbers: order.order_items?.flatMap((item) => item.ticket_seat_reservations?.map((seat) => seat.seat_number) || []),
+      seat_number: order.order_items?.flatMap((item) => item.ticket_seat_reservations?.map((seat) => seat.seat_number) || []).join(", ") || undefined,
       status: "active" as const,
       purchase_date: order.created_at,
     };

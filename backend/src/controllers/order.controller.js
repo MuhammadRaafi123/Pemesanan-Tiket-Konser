@@ -147,6 +147,7 @@ export const getMyOrders = async (
           id,
           qty,
           subtotal,
+          ticket_seat_reservations (seat_number),
           ticket_categories (
             id,
             category_name,
@@ -251,6 +252,7 @@ export const getOrderById = async (
           id,
           qty,
           subtotal,
+          ticket_seat_reservations (seat_number),
           ticket_categories (
             id,
             category_name,

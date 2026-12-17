@@ -6,6 +6,7 @@ export interface OrderItem {
   ticket_category_id: number | string;
   qty: number;
   subtotal: number;
+  ticket_seat_reservations?: { seat_number: string }[];
   ticket_categories?: TicketCategory & {
     events?: Pick<Event, "id" | "title" | "event_date" | "location">;
   };

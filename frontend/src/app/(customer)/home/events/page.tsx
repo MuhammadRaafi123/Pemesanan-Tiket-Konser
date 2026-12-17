@@ -7,51 +7,15 @@ import { Footer } from "@/components/layout/Footer";
 import { MobileNav } from "@/components/layout/MobileNav";
 import { EventGrid } from "@/features/events/components/EventGrid";
 import { fetchEvents } from "@/features/events/api";
+import { getEventGenreOptions, matchesEventGenre } from "@/features/events/genres";
 import type { Event } from "@/features/events/types";
 import { Loading } from "@/components/shared/Loading";
 import { getApiErrorMessage } from "@/lib/apiError";
 
-const GENRES = [
-  "Semua Genre",
-  "Pop",
-  "Rock & Indie",
-  "K-Pop",
-  "Hip-Hop & Rap",
-  "R&B & Soul",
-  "EDM & Electronic",
-  "Jazz & Blues",
-  "Metal & Punk",
-  "Folk & Country",
-  "Reggae",
-  "Klasik",
-  "Dangdut",
-  "Festival",
-];
-
-function matchesGenre(event: Event, selectedGenre: string): boolean {
-  if (selectedGenre === "Semua Genre") return true;
-
-  const genre = `${event.genre || ""} ${event.artists?.genre || ""}`.toLowerCase();
-  const patterns: Record<string, string[]> = {
-    "Rock & Indie": ["rock", "indie"],
-    "K-Pop": ["k-pop", "kpop", "korean"],
-    "Hip-Hop & Rap": ["hip-hop", "hip hop", "hiphop", "rap"],
-    "R&B & Soul": ["r&b", "rnb", "rhythm and blues", "soul"],
-    "EDM & Electronic": ["edm", "electronic", "dance"],
-    "Jazz & Blues": ["jazz", "blues"],
-    "Metal & Punk": ["metal", "punk", "hardcore"],
-    "Folk & Country": ["folk", "country", "bluegrass"],
-    Reggae: ["reggae", "ska", "dancehall"],
-    Klasik: ["classical", "klasik", "orchestra", "orchestral"],
-  };
-  const matches = patterns[selectedGenre] || [selectedGenre.toLowerCase()];
-  return matches.some((pattern) => genre.includes(pattern));
-}
-
 export default function CustomerEventsPage() {
   const [events, setEvents] = useState<Event[]>([]);
   const [query, setQuery] = useState("");
-  const [genre, setGenre] = useState("Semua Genre");
+  const [genre, setGenre] = useState("all");
   const [city, setCity] = useState("Semua Kota");
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState("");
@@ -79,6 +43,10 @@ export default function CustomerEventsPage() {
     () => ["Semua Kota", ...Array.from(new Set(events.map((event) => event.location.split(",")[0].trim()).filter(Boolean)))],
     [events],
   );
+  const genreOptions = useMemo(
+    () => [{ id: "all", label: "Semua Genre" }, ...getEventGenreOptions(events)],
+    [events],
+  );
   const filteredEvents = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
     return events.filter((event) => {
@@ -89,7 +57,7 @@ export default function CustomerEventsPage() {
           .join(" ")
           .toLowerCase()
           .includes(normalizedQuery);
-      const matchesSelectedGenre = matchesGenre(event, genre);
+      const matchesSelectedGenre = matchesEventGenre(event, genre);
       const matchesCity = city === "Semua Kota" || event.location.toLowerCase().includes(city.toLowerCase());
       return matchesQuery && matchesSelectedGenre && matchesCity;
     });
@@ -135,19 +103,19 @@ export default function CustomerEventsPage() {
           </div>
           <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#e8e5ef] pt-4">
             <span className="mr-1 text-xs font-semibold text-[#5c6482]">Pilih Genre:</span>
-            {GENRES.map((genreOption) => (
+            {genreOptions.map((genreOption) => (
               <button
-                key={genreOption}
+                key={genreOption.id}
                 type="button"
-                onClick={() => setGenre(genreOption)}
-                aria-pressed={genre === genreOption}
+                onClick={() => setGenre(genreOption.id)}
+                aria-pressed={genre === genreOption.id}
                 className={`rounded-full px-4 py-2 text-xs font-bold transition ${
-                  genre === genreOption
+                  genre === genreOption.id
                     ? "bg-[#6264b5] text-white"
                     : "border border-[#e8e5ef] bg-[#fffdf2] text-[#5c6482] hover:border-[#c8b7db] hover:text-[#071653]"
                 }`}
               >
-                {genreOption}
+                {genreOption.label}
               </button>
             ))}
           </div>
@@ -159,8 +127,8 @@ export default function CustomerEventsPage() {
               <span className="flex h-8 min-w-8 items-center justify-center rounded-lg bg-[#eeebf4] px-2 text-xs font-bold text-[#6264b5]">{filteredEvents.length}</span>
               <p className="text-sm font-medium text-[#5c6482]">Menampilkan <strong className="text-[#071653]">{filteredEvents.length}</strong> konser yang sesuai dengan pilihan filter kamu.</p>
             </div>
-            {(query || genre !== "Semua Genre" || city !== "Semua Kota") && (
-              <button type="button" onClick={() => { setQuery(""); setGenre("Semua Genre"); setCity("Semua Kota"); }} className="text-xs font-semibold text-[#6264b5] hover:text-[#51539f]">
+            {(query || genre !== "all" || city !== "Semua Kota") && (
+              <button type="button" onClick={() => { setQuery(""); setGenre("all"); setCity("Semua Kota"); }} className="text-xs font-semibold text-[#6264b5] hover:text-[#51539f]">
                 Tampilkan semua konser
               </button>
             )}

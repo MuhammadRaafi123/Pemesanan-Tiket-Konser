@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowDown, ArrowRight, CalendarDays, Check, ChevronDown, Clock, MapPin, Music2, Search, Star, X } from "lucide-react";
+import { ArrowDown, ArrowRight, CalendarDays, Check, Clock, MapPin, Music2, Search, Star, X } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { MobileNav } from "@/components/layout/MobileNav";
@@ -68,7 +68,6 @@ export default function LandingPage() {
   const [selectedCity, setSelectedCity] = useState("all");
   const [eventSearch, setEventSearch] = useState("");
   const [selectedTicketName, setSelectedTicketName] = useState<string | null>(null);
-  const [showAllGenres, setShowAllGenres] = useState(false);
   useEffect(() => {
     let active = true;
     Promise.allSettled([
@@ -181,14 +180,13 @@ export default function LandingPage() {
       <section aria-label="Jelajahi berdasarkan genre" className="bg-[#f2effb] px-5 py-14 text-[#171329] sm:px-10 sm:py-16">
         <div className="mx-auto max-w-7xl">
           <div className="mb-6 flex flex-wrap items-end justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-[.24em] text-violet-700">Pilih suasana</p><h2 className="mt-2 text-3xl font-black sm:text-4xl">Jelajahi berdasarkan genre</h2><p className="mt-2 text-sm text-[#656078]">Temukan konser yang cocok dengan musik favoritmu.</p></div>
-          {genreOptions.length > 5 ? <button type="button" onClick={() => setShowAllGenres((showAll) => !showAll)} aria-expanded={showAllGenres} className="inline-flex items-center gap-2 py-2 text-sm font-semibold text-violet-800 transition-colors hover:text-violet-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-2">{showAllGenres ? "Tampilkan lebih sedikit" : "Lihat semua genre"}<ChevronDown className={`h-4 w-4 transition-transform ${showAllGenres ? "rotate-180" : ""}`} /></button> : null}
           </div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-            {genreOptions.slice(0, showAllGenres ? genreOptions.length : 5).map((genre, index) => {
+          <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {genreOptions.map((genre, index) => {
               const art = events.find((item) => matchesEventGenre(item, genre.id, artists)) || events[index];
               const image = resolveMediaUrl(art?.poster || "");
               const count = events.filter((item) => matchesEventGenre(item, genre.id, artists)).length;
-              return <button key={genre.id} type="button" onClick={() => selectGenre(genre.id)} className="group relative isolate min-h-32 overflow-hidden rounded-2xl bg-[#211634] text-left text-white transition hover:-translate-y-1 hover:shadow-xl sm:min-h-40">
+              return <button key={genre.id} type="button" onClick={() => selectGenre(genre.id)} className="group relative isolate min-h-32 w-[42vw] shrink-0 snap-start overflow-hidden rounded-2xl bg-[#211634] text-left text-white transition hover:-translate-y-1 hover:shadow-xl sm:min-h-40 sm:w-56 lg:w-60">
                 <Image src={image} alt="" fill unoptimized={shouldBypassImageOptimization(image)} sizes="(max-width: 768px) 45vw, 16vw" className="-z-20 object-cover opacity-65 transition duration-700 group-hover:scale-110" />
                 <span className={`absolute inset-0 -z-10 bg-gradient-to-br ${genre.tone} via-[#1d1530]/55 to-transparent`} />
                 <span className="absolute bottom-3 left-3 right-3"><span className="mb-2 flex h-8 w-8 items-center justify-center rounded-xl border border-white/20 bg-white/10 backdrop-blur"><Music2 className="h-4 w-4"/></span><span className="block text-sm font-extrabold">{genre.label}</span><span className="mt-0.5 block text-[9px] font-medium text-white/65">{count} konser</span></span>

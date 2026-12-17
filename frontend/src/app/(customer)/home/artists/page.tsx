@@ -9,61 +9,29 @@ import { MobileNav } from "@/components/layout/MobileNav";
 import { ArtistCard } from "@/features/artists/components/ArtistCard";
 import { fetchArtists } from "@/features/artists/api";
 import type { Artist } from "@/features/artists/types";
+import { fetchEvents } from "@/features/events/api";
+import { getEventGenreOptions, matchesGenreValue } from "@/features/events/genres";
+import type { Event } from "@/features/events/types";
 import { Loading } from "@/components/shared/Loading";
 import { getApiErrorMessage } from "@/lib/apiError";
 
-const GENRES = [
-  "Semua Genre",
-  "Pop",
-  "Rock & Indie",
-  "K-Pop",
-  "Hip-Hop & Rap",
-  "R&B & Soul",
-  "EDM & Electronic",
-  "Jazz & Blues",
-  "Metal & Punk",
-  "Folk & Country",
-  "Reggae",
-  "Klasik",
-  "Dangdut",
-];
-
-function matchesGenre(artistGenre: string | null | undefined, selectedGenre: string): boolean {
-  if (selectedGenre === "Semua Genre") return true;
-
-  const genre = (artistGenre || "").toLowerCase();
-  const patterns: Record<string, string[]> = {
-    "Rock & Indie": ["rock", "indie"],
-    "K-Pop": ["k-pop", "kpop", "korean"],
-    "Hip-Hop & Rap": ["hip-hop", "hip hop", "hiphop", "rap"],
-    "R&B & Soul": ["r&b", "rnb", "rhythm and blues", "soul"],
-    "EDM & Electronic": ["edm", "electronic", "dance"],
-    "Jazz & Blues": ["jazz", "blues"],
-    "Metal & Punk": ["metal", "punk", "hardcore"],
-    "Folk & Country": ["folk", "country", "bluegrass"],
-    Reggae: ["reggae", "ska", "dancehall"],
-    Klasik: ["classical", "klasik", "orchestra", "orchestral"],
-  };
-  const matches = patterns[selectedGenre] || [selectedGenre.toLowerCase()];
-  return matches.some((pattern) => genre.includes(pattern));
-}
-
 export default function CustomerArtistsPage() {
   const [artists, setArtists] = useState<Artist[]>([]);
+  const [events, setEvents] = useState<Event[]>([]);
   const [query, setQuery] = useState("");
-  const [genre, setGenre] = useState("Semua Genre");
+  const [genre, setGenre] = useState("all");
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let active = true;
-    fetchArtists()
-      .then((data) => {
-        if (active) setArtists(data);
-      })
-      .catch((error: unknown) => {
-        if (active) setLoadError(getApiErrorMessage(error, "Daftar artis gagal dimuat."));
+    Promise.allSettled([fetchArtists(), fetchEvents({ limit: 100, sort: "asc" })])
+      .then(([artistResult, eventResult]) => {
+        if (!active) return;
+        if (artistResult.status === "fulfilled") setArtists(artistResult.value);
+        else setLoadError(getApiErrorMessage(artistResult.reason, "Daftar artis gagal dimuat."));
+        if (eventResult.status === "fulfilled") setEvents(eventResult.value);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -74,9 +42,9 @@ export default function CustomerArtistsPage() {
     };
   }, [reloadKey]);
 
-  const genres = useMemo(
-    () => ["Semua", ...Array.from(new Set(artists.map((artist) => artist.genre).filter((value): value is string => Boolean(value))))],
-    [artists],
+  const genreOptions = useMemo(
+    () => [{ id: "all", label: "Semua Genre" }, ...getEventGenreOptions(events)],
+    [events],
   );
   const filteredArtists = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
@@ -84,7 +52,7 @@ export default function CustomerArtistsPage() {
       const matchesQuery =
         !normalizedQuery ||
         [artist.name, artist.genre, artist.description, artist.country].filter(Boolean).join(" ").toLowerCase().includes(normalizedQuery);
-      return matchesQuery && matchesGenre(artist.genre, genre);
+      return matchesQuery && (genre === "all" || matchesGenreValue(artist.genre ?? "", genre));
     });
   }, [artists, genre, query]);
 
@@ -102,7 +70,7 @@ export default function CustomerArtistsPage() {
           </p>
           <div className="mt-5 flex flex-wrap gap-2.5">
             <span className="inline-flex items-center gap-2 rounded-full border border-[#e8e5ef] bg-[#faf9fc] px-3 py-1.5 text-xs text-[#5c6482]"><Disc3 className="h-4 w-4 text-[#6264b5]" /><strong className="text-[#071653]">{artists.length || "24+"}</strong> artis pilihan</span>
-            <span className="inline-flex items-center gap-2 rounded-full border border-[#e8e5ef] bg-[#faf9fc] px-3 py-1.5 text-xs text-[#5c6482]"><Music2 className="h-4 w-4 text-[#6264b5]" /><strong className="text-[#071653]">{genres.length - 1}</strong> genre musik</span>
+            <span className="inline-flex items-center gap-2 rounded-full border border-[#e8e5ef] bg-[#faf9fc] px-3 py-1.5 text-xs text-[#5c6482]"><Music2 className="h-4 w-4 text-[#6264b5]" /><strong className="text-[#071653]">{genreOptions.length - 1}</strong> genre musik</span>
             <span className="inline-flex items-center gap-2 rounded-full border border-[#e8e5ef] bg-[#faf9fc] px-3 py-1.5 text-xs text-[#5c6482]"><Ticket className="h-4 w-4 text-[#397557]" /><strong className="text-[#071653]">Live</strong> tiket tersedia</span>
           </div>
           <Link href="/home/events" className="mt-5 inline-flex items-center gap-2 rounded-xl bg-[#6264b5] px-5 py-3 text-xs font-bold text-white transition hover:bg-[#51539f]">
@@ -124,17 +92,17 @@ export default function CustomerArtistsPage() {
           </label>
           <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#e8e5ef] pt-4">
             <span className="mr-1 text-xs font-semibold text-[#5c6482]">Kategori Genre:</span>
-            {GENRES.map((genreOption) => (
+            {genreOptions.map((genreOption) => (
               <button
-                key={genreOption}
+                key={genreOption.id}
                 type="button"
-                onClick={() => setGenre(genreOption)}
-                aria-pressed={genre === genreOption}
+                onClick={() => setGenre(genreOption.id)}
+                aria-pressed={genre === genreOption.id}
                 className={`rounded-full px-4 py-2 text-xs font-bold transition ${
-                  genre === genreOption ? "bg-[#6264b5] text-white" : "border border-[#e8e5ef] bg-[#fffdf2] text-[#5c6482] hover:border-[#c8b7db] hover:text-[#071653]"
+                  genre === genreOption.id ? "bg-[#6264b5] text-white" : "border border-[#e8e5ef] bg-[#fffdf2] text-[#5c6482] hover:border-[#c8b7db] hover:text-[#071653]"
                 }`}
               >
-                {genreOption}
+                {genreOption.label}
               </button>
             ))}
           </div>
@@ -146,8 +114,8 @@ export default function CustomerArtistsPage() {
               <span className="flex h-8 min-w-8 items-center justify-center rounded-lg bg-[#eeebf4] px-2 text-xs font-bold text-[#6264b5]">{filteredArtists.length}</span>
               <p className="text-sm font-medium text-[#5c6482]">Menampilkan <strong className="text-[#071653]">{filteredArtists.length}</strong> artis yang sesuai dengan pilihan filter kamu.</p>
             </div>
-            {(query || genre !== "Semua Genre") && (
-              <button type="button" onClick={() => { setQuery(""); setGenre("Semua Genre"); }} className="text-xs font-semibold text-[#6264b5] hover:text-[#51539f]">
+            {(query || genre !== "all") && (
+              <button type="button" onClick={() => { setQuery(""); setGenre("all"); }} className="text-xs font-semibold text-[#6264b5] hover:text-[#51539f]">
                 Tampilkan semua artis
               </button>
             )}

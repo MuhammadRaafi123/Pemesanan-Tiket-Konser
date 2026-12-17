@@ -18,7 +18,7 @@ export const GENRES = [
   { id: "festival", label: "Festival", tone: "from-teal-950/90" },
 ] as const;
 
-export function getEventGenreOptions(events: Event[]) {
+export function getEventGenreOptions(events: Event[], artists: GenreArtist[] = []) {
   const labels = [...new Map(
     events
       .flatMap((event) => [
@@ -27,6 +27,7 @@ export function getEventGenreOptions(events: Event[]) {
         ...(event.artists_list?.map((artist) => artist.genre ?? "") ?? []),
         ...(event.performances?.map((performance) => performance.artist?.genre ?? "") ?? []),
       ].flatMap((value) => value.split("/").map((genre) => genre.trim())))
+      .concat(artists.flatMap((artist) => (artist.genre ?? "").split("/").map((genre) => genre.trim())))
       .filter(Boolean)
       .map((genre) => [genre.toLocaleLowerCase("id"), genre]),
   ).values()];

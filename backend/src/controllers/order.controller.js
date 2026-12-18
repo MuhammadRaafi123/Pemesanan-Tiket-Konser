@@ -76,6 +76,22 @@ const formatPayments = (payments) => {
   return formatPayment(payments);
 };
 
+const attachSeatReservationsToOrderItems = (order) => {
+  const reservations = order.ticket_seat_reservations || [];
+  const orderData = { ...order };
+  delete orderData.ticket_seat_reservations;
+
+  return {
+    ...orderData,
+    order_items: orderData.order_items?.map((item) => ({
+      ...item,
+      ticket_seat_reservations: reservations
+        .filter((reservation) => String(reservation.ticket_category_id) === String(item.ticket_category_id))
+        .map((reservation) => ({ seat_number: reservation.seat_number })),
+    })),
+  };
+};
+
 
 // =====================================================
 // CREATE ORDER
@@ -137,6 +153,10 @@ export const getMyOrders = async (
       .from("orders")
       .select(`
         *,
+        ticket_seat_reservations (
+          ticket_category_id,
+          seat_number
+        ),
         users:users!fk_order_user (
           id,
           name,
@@ -145,9 +165,9 @@ export const getMyOrders = async (
         ),
         order_items (
           id,
+          ticket_category_id,
           qty,
           subtotal,
-          ticket_seat_reservations (seat_number),
           ticket_categories (
             id,
             category_name,
@@ -194,7 +214,7 @@ export const getMyOrders = async (
       data.map(
         (order) => ({
           ...formatOrderDates(
-            order
+            attachSeatReservationsToOrderItems(order)
           ),
 
           payments:
@@ -242,6 +262,10 @@ export const getOrderById = async (
       .from("orders")
       .select(`
         *,
+        ticket_seat_reservations (
+          ticket_category_id,
+          seat_number
+        ),
         users:users!fk_order_user (
           id,
           name,
@@ -250,9 +274,9 @@ export const getOrderById = async (
         ),
         order_items (
           id,
+          ticket_category_id,
           qty,
           subtotal,
-          ticket_seat_reservations (seat_number),
           ticket_categories (
             id,
             category_name,
@@ -315,7 +339,7 @@ export const getOrderById = async (
 
     const formattedData = {
       ...formatOrderDates(
-        data
+        attachSeatReservationsToOrderItems(data)
       ),
 
       payments:

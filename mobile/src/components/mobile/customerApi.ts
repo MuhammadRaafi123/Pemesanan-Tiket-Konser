@@ -39,7 +39,7 @@ export function fetchOrderById(id: number | string) {
   return apiGet<CustomerOrder>(`/orders/${encodeURIComponent(String(id))}`);
 }
 
-export async function createCustomerOrder(items: { ticket_category_id: number | string; qty: number }[]) {
+export async function createCustomerOrder(items: { ticket_category_id: number | string; qty: number; seat_numbers: string[] }[]) {
   const result = await apiPost<CreateOrderResponse>('/orders', { items });
   if (!result?.order) throw new Error('Respons pesanan dari server tidak valid.');
   return result.order;

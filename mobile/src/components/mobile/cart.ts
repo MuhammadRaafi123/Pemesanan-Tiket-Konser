@@ -3,6 +3,7 @@ export type CartItem = {
   categoryName: string;
   price: number;
   qty: number;
+  seatNumbers: string[];
   eventId: number | string;
   eventTitle: string;
   eventDate: string;
@@ -26,11 +27,13 @@ export function subscribeCart(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
-export function addCartItem(item: Omit<CartItem, 'qty'>, qty = 1) {
+export function addCartItem(item: Omit<CartItem, 'qty' | 'seatNumbers'>, qty = 1, seatNumbers: string[] = []) {
   const current = items.find((entry) => String(entry.ticketCategoryId) === String(item.ticketCategoryId));
   items = current
-    ? items.map((entry) => String(entry.ticketCategoryId) === String(item.ticketCategoryId) ? { ...entry, qty: Math.min(4, entry.qty + qty) } : entry)
-    : [...items, { ...item, qty }];
+    ? items.map((entry) => String(entry.ticketCategoryId) === String(item.ticketCategoryId)
+      ? { ...entry, qty: Math.min(4, entry.qty + qty), seatNumbers: [...entry.seatNumbers, ...seatNumbers].slice(0, 4) }
+      : entry)
+    : [...items, { ...item, qty, seatNumbers }];
   notify();
 }
 

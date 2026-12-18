@@ -64,7 +64,7 @@ export function CustomerCheckoutScreen() {
     setSubmitting(true);
     setError('');
     try {
-      const order = await createCustomerOrder(items.map((item) => ({ ticket_category_id: item.ticketCategoryId, qty: item.qty })));
+      const order = await createCustomerOrder(items.map((item) => ({ ticket_category_id: item.ticketCategoryId, qty: item.qty, seat_numbers: item.seatNumbers.slice(0, item.qty) })));
       clearCart();
       router.replace(`/payments/${order.id}` as never);
     } catch (requestError) {
@@ -81,11 +81,11 @@ export function CustomerCheckoutScreen() {
       {items.map((item) => <View key={String(item.ticketCategoryId)} style={styles.card}>
         <View style={styles.rowBetween}><View style={styles.grow}><Text style={styles.eyebrow}>{item.categoryName}</Text><Text style={styles.cardTitle}>{item.eventTitle}</Text><Text style={styles.muted}>{dateLabel(item.eventDate)} · {item.eventLocation}</Text></View>{item.eventPoster ? <Image source={{ uri: mediaUrl(item.eventPoster) }} style={styles.poster} contentFit="cover" /> : null}</View>
         <View style={styles.rowBetween}>
-          <View><Text style={styles.muted}>Harga tiket</Text><Text style={styles.amount}>{rupiah(item.price)} / tiket</Text></View>
+          <View><Text style={styles.muted}>Harga tiket</Text><Text style={styles.amount}>{rupiah(item.price)} / tiket</Text><Text style={styles.muted}>Kursi: {item.seatNumbers.slice(0, item.qty).join(', ')}</Text></View>
           <View style={styles.quantityControl}>
             <Pressable accessibilityRole="button" accessibilityLabel={`Kurangi jumlah ${item.categoryName}`} disabled={item.qty <= 1} onPress={() => updateCartQty(item.ticketCategoryId, item.qty - 1)} style={[styles.quantityButton, item.qty <= 1 && styles.disabled]}><Text style={styles.quantityText}>−</Text></Pressable>
             <Text style={styles.quantityValue}>{item.qty}</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel={`Tambah jumlah ${item.categoryName}`} disabled={item.qty >= MAX_TICKETS_PER_CATEGORY} onPress={() => updateCartQty(item.ticketCategoryId, item.qty + 1)} style={[styles.quantityButton, item.qty >= MAX_TICKETS_PER_CATEGORY && styles.disabled]}><Text style={styles.quantityText}>+</Text></Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Tambah jumlah ${item.categoryName}`} disabled={item.qty >= Math.min(MAX_TICKETS_PER_CATEGORY, item.seatNumbers.length)} onPress={() => updateCartQty(item.ticketCategoryId, item.qty + 1)} style={[styles.quantityButton, item.qty >= Math.min(MAX_TICKETS_PER_CATEGORY, item.seatNumbers.length) && styles.disabled]}><Text style={styles.quantityText}>+</Text></Pressable>
           </View>
         </View>
         <View style={styles.rowBetween}><Text style={styles.muted}>Subtotal</Text><Text style={styles.amount}>{rupiah(item.price * item.qty)}</Text></View>

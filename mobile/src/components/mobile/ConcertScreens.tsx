@@ -4,8 +4,8 @@ import { Image } from 'expo-image';
 import { StatusBar } from 'expo-status-bar';
 import Svg, { Defs, G, LinearGradient, Path, Stop } from 'react-native-svg';
 import { router, useLocalSearchParams, usePathname } from 'expo-router';
-import { dateLabel, fetchArtistById, fetchArtists, fetchEventById, fetchEvents, getAuthUser, isAuthRestored, isAuthenticated, mediaUrl, rupiah, setAuthSession, subscribeAuth, timeLabel, type Artist, type ConcertEvent } from './api';
-import { addCartItem } from './cart';
+import { apiGet, dateLabel, fetchArtistById, fetchArtists, fetchEventById, fetchEvents, getAuthUser, isAuthRestored, isAuthenticated, mediaUrl, rupiah, setAuthSession, subscribeAuth, timeLabel, type Artist, type ConcertEvent } from './api';
+import { addCartItem, getCartItems } from './cart';
 import { useResponsiveLayout } from './useResponsiveLayout';
 
 function goBackOrHome() {
@@ -705,6 +705,11 @@ function ConcertDetail({ item, isEvent, loading }: { item: ConcertEvent | Artist
   const { insets, topInset, bottomInset, gutter, isNarrow, isTablet, isDesktop, maxContentWidth } = useResponsiveLayout();
   const posterHeight = isTablet || isDesktop ? 340 : isNarrow ? 200 : 250;
   const [quantities, setQuantities] = useState<Record<string, number>>({});
+  const [activeTicketCategory, setActiveTicketCategory] = useState<string | null>(null);
+  const [bookedSeats, setBookedSeats] = useState<string[] | null>(null);
+  const [selectedSeats, setSelectedSeats] = useState<string[]>([]);
+  const [loadingSeats, setLoadingSeats] = useState(false);
+  const [seatError, setSeatError] = useState('');
 
   if (loading) return <View style={[s.safeLight, { paddingTop: topInset, paddingBottom: bottomInset, paddingLeft: insets.left, paddingRight: insets.right }]}>
     <StatusBar style="dark" />
@@ -718,6 +723,34 @@ function ConcertDetail({ item, isEvent, loading }: { item: ConcertEvent | Artist
   const event = item as ConcertEvent;
   const artist = item as Artist;
   const image = mediaUrl(isEvent ? event.poster : artist.photo);
+  const handleTicketAction = async (ticket: NonNullable<ConcertEvent['ticket_categories']>[number]) => {
+    const categoryId = String(ticket.id);
+    const qty = quantities[categoryId] || 1;
+    if (activeTicketCategory !== categoryId || bookedSeats === null) {
+      setActiveTicketCategory(categoryId);
+      setBookedSeats(null);
+      setSelectedSeats([]);
+      setSeatError('');
+      setLoadingSeats(true);
+      try {
+        const result = await apiGet<string[]>(`/events/${encodeURIComponent(String(event.id))}/seats?categoryId=${encodeURIComponent(categoryId)}`);
+        setBookedSeats(result || []);
+      } catch (requestError) {
+        setSeatError(requestError instanceof Error ? requestError.message : 'Gagal memuat kursi. Coba lagi.');
+      } finally {
+        setLoadingSeats(false);
+      }
+      return;
+    }
+    if (loadingSeats) return;
+    if (selectedSeats.length !== qty) {
+      setSeatError(`Pilih tepat ${qty} nomor kursi terlebih dahulu.`);
+      return;
+    }
+
+    addCartItem({ ticketCategoryId: ticket.id, categoryName: ticket.category_name, price: Number(ticket.price), eventId: event.id, eventTitle: event.title, eventDate: event.event_date, eventLocation: event.location || 'Lokasi menyusul', eventPoster: event.poster }, qty, selectedSeats);
+    openTicketFlow('/checkout');
+  };
   return <View style={[s.safeLight, { paddingLeft: insets.left, paddingRight: insets.right }]}>
     <StatusBar style="dark" />
     <ScrollView style={s.screenLight} contentContainerStyle={[s.detailPage, { paddingTop: topInset + 72, paddingBottom: Math.max(bottomInset, 24) + 16, paddingHorizontal: gutter, alignItems: 'center' }]}>
@@ -739,7 +772,19 @@ function ConcertDetail({ item, isEvent, loading }: { item: ConcertEvent | Artist
           {event.ticket_categories?.map((ticket) => {
             const available = Number(ticket.remaining ?? 0);
             const qty = quantities[String(ticket.id)] || 1;
+            const categoryId = String(ticket.id);
+            const isActiveCategory = activeTicketCategory === categoryId;
+            const unavailableSeats = bookedSeats || [];
+            const cartSeats = getCartItems().find((cartItem) => String(cartItem.ticketCategoryId) === categoryId)?.seatNumbers || [];
+            const quota = Math.max(0, Number(ticket.quota ?? ticket.remaining ?? 0));
+            const seatPrefix = ticket.category_name.replace(/[^A-Za-z0-9]/g, '').slice(0, 3).toUpperCase();
             const disabled = event.status !== 'open' || available < 1;
+            const resetSelectionForActiveCategory = () => {
+              if (activeTicketCategory === categoryId) {
+                setSelectedSeats([]);
+                setSeatError('');
+              }
+            };
             return <View key={ticket.id} style={[s.detailTicket, s.detailTicketStack]}>
               <View style={s.detailTicketInfo}>
                 <View style={{ flex: 1 }}>
@@ -750,15 +795,24 @@ function ConcertDetail({ item, isEvent, loading }: { item: ConcertEvent | Artist
               </View>
               <View style={s.ticketBuyRow}>
                 <View style={s.quantityControl}>
-                  <Pressable accessibilityRole="button" accessibilityLabel={`Kurangi jumlah ${ticket.category_name}`} disabled={disabled || qty <= 1} onPress={() => setQuantities((prev) => ({ ...prev, [String(ticket.id)]: Math.max(1, qty - 1) }))} style={[s.quantityButton, (disabled || qty <= 1) && s.quantityDisabled]}><Text style={s.quantityButtonText}>−</Text></Pressable>
+                  <Pressable accessibilityRole="button" accessibilityLabel={`Kurangi jumlah ${ticket.category_name}`} disabled={disabled || qty <= 1} onPress={() => { setQuantities((prev) => ({ ...prev, [categoryId]: Math.max(1, qty - 1) })); resetSelectionForActiveCategory(); }} style={[s.quantityButton, (disabled || qty <= 1) && s.quantityDisabled]}><Text style={s.quantityButtonText}>−</Text></Pressable>
                   <Text accessibilityLabel={`${qty} tiket`} style={s.quantityValue}>{qty}</Text>
-                  <Pressable accessibilityRole="button" accessibilityLabel={`Tambah jumlah ${ticket.category_name}`} disabled={disabled || qty >= Math.min(4, available)} onPress={() => setQuantities((prev) => ({ ...prev, [String(ticket.id)]: Math.min(4, available, qty + 1) }))} style={[s.quantityButton, (disabled || qty >= Math.min(4, available)) && s.quantityDisabled]}><Text style={s.quantityButtonText}>+</Text></Pressable>
+                  <Pressable accessibilityRole="button" accessibilityLabel={`Tambah jumlah ${ticket.category_name}`} disabled={disabled || qty >= Math.min(4, available)} onPress={() => { setQuantities((prev) => ({ ...prev, [categoryId]: Math.min(4, available, qty + 1) })); resetSelectionForActiveCategory(); }} style={[s.quantityButton, (disabled || qty >= Math.min(4, available)) && s.quantityDisabled]}><Text style={s.quantityButtonText}>+</Text></Pressable>
                 </View>
-                <Pressable accessibilityRole="button" disabled={disabled} onPress={() => {
-                  addCartItem({ ticketCategoryId: ticket.id, categoryName: ticket.category_name, price: Number(ticket.price), eventId: event.id, eventTitle: event.title, eventDate: event.event_date, eventLocation: event.location || 'Lokasi menyusul', eventPoster: event.poster }, qty);
-                  openTicketFlow('/checkout');
-                }} style={[s.addTicketButton, disabled && s.quantityDisabled]}><Text style={s.addTicketText}>{disabled ? 'Tidak tersedia' : 'Pilih tiket'}</Text></Pressable>
+                <Pressable accessibilityRole="button" disabled={disabled || loadingSeats} onPress={() => void handleTicketAction(ticket)} style={[s.addTicketButton, (disabled || loadingSeats) && s.quantityDisabled]}><Text style={s.addTicketText}>{disabled ? 'Tidak tersedia' : isActiveCategory ? loadingSeats ? 'Memuat kursi...' : bookedSeats === null ? 'Coba lagi' : 'Lanjutkan' : 'Pilih tiket'}</Text></Pressable>
               </View>
+              {isActiveCategory ? <View style={s.seatPicker}>
+                <Text style={s.seatPickerTitle}>Pilih {qty} kursi · {selectedSeats.length} dipilih</Text>
+                {loadingSeats ? <Text style={s.bodyMuted}>Memuat kursi tersedia...</Text> : bookedSeats !== null ? <View style={s.seatGrid}>
+                  {Array.from({ length: quota }, (_, index) => `${seatPrefix}-${String(index + 1).padStart(3, '0')}`).map((seat) => {
+                    const unavailable = unavailableSeats.includes(seat) || cartSeats.includes(seat);
+                    const selected = selectedSeats.includes(seat);
+                    const atLimit = selectedSeats.length >= qty;
+                    return <Pressable key={seat} accessibilityRole="button" accessibilityLabel={`Kursi ${seat}${unavailable ? ', tidak tersedia' : selected ? ', dipilih' : ''}`} accessibilityState={{ selected, disabled: unavailable || (!selected && atLimit) }} disabled={unavailable || (!selected && atLimit)} onPress={() => { setSelectedSeats((current) => selected ? current.filter((value) => value !== seat) : [...current, seat]); setSeatError(''); }} style={[s.seatChip, unavailable && s.seatChipUnavailable, selected && s.seatChipSelected, !selected && atLimit && s.seatChipDisabled]}><Text style={[s.seatChipText, unavailable && s.seatChipTextUnavailable, selected && s.seatChipTextSelected]}>{seat}</Text></Pressable>;
+                  })}
+                </View> : null}
+                {seatError ? <Text accessibilityRole="alert" style={s.seatPickerError}>{seatError}</Text> : null}
+              </View> : null}
             </View>;
           })}
         </> : <>
@@ -1336,6 +1390,17 @@ const s = StyleSheet.create({
   detailTicketStack: { alignItems: 'stretch', flexDirection: 'column', gap: 12 },
   detailTicketInfo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   ticketBuyRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 },
+  seatPicker: { borderTopWidth: 1, borderTopColor: '#eee8f4', paddingTop: 12, gap: 9 },
+  seatPickerTitle: { color: '#211a39', fontSize: 12, fontWeight: '900' },
+  seatGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  seatChip: { minHeight: 40, minWidth: 72, alignItems: 'center', justifyContent: 'center', borderRadius: 9, borderWidth: 1, borderColor: '#e5deed', backgroundColor: 'white', paddingHorizontal: 8 },
+  seatChipUnavailable: { borderColor: '#e7e4eb', backgroundColor: '#f2f0f5' },
+  seatChipSelected: { borderColor: '#7048e8', backgroundColor: '#7048e8' },
+  seatChipDisabled: { opacity: 0.45 },
+  seatChipText: { color: '#56506a', fontSize: 10, fontWeight: '800' },
+  seatChipTextUnavailable: { color: '#aaa5b3', textDecorationLine: 'line-through' },
+  seatChipTextSelected: { color: 'white' },
+  seatPickerError: { color: '#c2413b', fontSize: 11, lineHeight: 16, fontWeight: '700' },
   quantityControl: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#e5deed', borderRadius: 12, padding: 3, gap: 5 },
   quantityButton: { width: 44, height: 44, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: '#f0ebff' },
   quantityDisabled: { opacity: 0.45 },

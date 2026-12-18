@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import { apiGet, apiPatch, updateAuthUser, type AuthUser } from '@/components/mobile/api';
-import { useResponsiveLayout } from '@/components/mobile/useResponsiveLayout';
 import {
   AdminButton,
   AdminCard,
@@ -14,6 +13,7 @@ import {
   PageFrame,
   StatusBadge,
   Text,
+  useAdminContentWidth,
 } from '@/components/ui/AdminPrimitives';
 import { AdminIcon } from '@/components/ui/AppIcons';
 import { AdminTheme, Radii } from '@/theme/designSystem';
@@ -27,10 +27,305 @@ type AdminProfile = AuthUser & {
   created_at?: string;
 };
 
+function ProfileBody({
+  profile,
+  initials,
+  currentRoleLabel,
+  name,
+  setName,
+  phone,
+  setPhone,
+  hasChanges,
+  saving,
+  onSave,
+  passwordOpen,
+  setPasswordOpen,
+  closePasswordForm,
+  passwordSaving,
+  currentPassword,
+  setCurrentPassword,
+  newPassword,
+  setNewPassword,
+  confirmPassword,
+  setConfirmPassword,
+  showPasswords,
+  setShowPasswords,
+  onSavePassword,
+}: {
+  profile: AdminProfile;
+  initials: string;
+  currentRoleLabel: string;
+  name: string;
+  setName: (v: string) => void;
+  phone: string;
+  setPhone: (v: string) => void;
+  hasChanges: boolean;
+  saving: boolean;
+  onSave: () => void;
+  passwordOpen: boolean;
+  setPasswordOpen: (v: boolean) => void;
+  closePasswordForm: () => void;
+  passwordSaving: boolean;
+  currentPassword: string;
+  setCurrentPassword: (v: string) => void;
+  newPassword: string;
+  setNewPassword: (v: string) => void;
+  confirmPassword: string;
+  setConfirmPassword: (v: string) => void;
+  showPasswords: boolean;
+  setShowPasswords: (fn: (v: boolean) => boolean) => void;
+  onSavePassword: () => void;
+}) {
+  const contentWidth = useAdminContentWidth(1100);
+  const twoColLayout = contentWidth >= 780;
+  const twoColForm = (twoColLayout ? contentWidth - 310 : contentWidth) >= 520;
+
+  return (
+    <View style={[s.layoutGrid, twoColLayout && s.layoutGridWide]}>
+      <AdminCard radius={Radii.xxl} style={[s.asideCard, twoColLayout && s.asideCardWide]}>
+        <View style={s.avatarSection}>
+          <View style={s.avatarRing}>
+            <GradientBackdrop colors={AdminTheme.gradients.avatar} radius={999} horizontal={false} />
+            <View style={s.avatarInner}>
+              <Text style={s.avatarInitials}>{initials}</Text>
+            </View>
+            <View style={s.avatarShield}>
+              <AdminIcon name="shieldCheck" size={16} color="#ffffff" />
+            </View>
+          </View>
+          <Text numberOfLines={1} style={s.heroName}>
+            {profile.name || 'Pengguna'}
+          </Text>
+          <View style={s.roleBadge}>
+            <AdminIcon name="shieldCheck" size={13} color={C.primaryDark} />
+            <Text style={s.roleBadgeText}>{currentRoleLabel}</Text>
+          </View>
+        </View>
+
+        <View style={s.asideDetails}>
+          <View style={s.asideRow}>
+            <View style={[s.asideIconBox, { backgroundColor: C.blueSoft }]}>
+              <AdminIcon name="mail" size={16} color={C.blue} />
+            </View>
+            <Text numberOfLines={1} style={s.asideRowText}>
+              {profile.email}
+            </Text>
+          </View>
+
+          {profile.created_at ? (
+            <View style={s.asideRow}>
+              <View style={[s.asideIconBox, { backgroundColor: C.violetSoft }]}>
+                <AdminIcon name="calendarDays" size={16} color={C.violet} />
+              </View>
+              <View style={s.flexOne}>
+                <Text style={s.asideRowLabel}>Terdaftar sejak</Text>
+                <Text style={s.asideRowValue}>{formatLongDate(profile.created_at)}</Text>
+              </View>
+            </View>
+          ) : null}
+        </View>
+
+        <View style={s.roleInfoBox}>
+          <View style={s.roleInfoHead}>
+            <AdminIcon name="shieldCheck" size={16} color={C.emerald} />
+            <Text style={s.roleInfoTitle}>Role akun: {currentRoleLabel}</Text>
+          </View>
+          <Text style={s.roleInfoDesc}>
+            Akses dashboard admin diberikan sesuai peran akun yang terdaftar.
+          </Text>
+        </View>
+      </AdminCard>
+
+      <View style={s.mainStack}>
+        <AdminCard radius={Radii.xxl}>
+          <View style={s.sectionHead}>
+            <Text style={s.sectionEyebrow}>Informasi akun</Text>
+            <Text style={s.sectionTitle}>Data administrator</Text>
+          </View>
+
+          <View style={[s.formGrid, twoColForm && s.formGridTwoCol]}>
+            <View style={twoColForm ? s.formColHalf : undefined}>
+              <Field
+                label="Nama administrator"
+                leftIcon="userRound"
+                value={name}
+                onChangeText={setName}
+                placeholder="Nama lengkap"
+                maxLength={150}
+              />
+            </View>
+            <View style={twoColForm ? s.formColHalf : undefined}>
+              <Field
+                label="Alamat email"
+                leftIcon="mail"
+                value={profile.email}
+                readOnly
+                helperText="Email login hanya dapat diubah melalui dukungan administrator."
+              />
+            </View>
+            <View style={twoColForm ? s.formColHalf : undefined}>
+              <Field
+                label="Nomor telepon"
+                optional
+                leftIcon="phone"
+                value={phone}
+                onChangeText={setPhone}
+                placeholder="Tambahkan nomor telepon"
+                keyboardType="phone-pad"
+                maxLength={30}
+              />
+            </View>
+            <View style={twoColForm ? s.formColHalf : undefined}>
+              <Field
+                label="Jabatan"
+                leftIcon="shieldCheck"
+                value={currentRoleLabel}
+                readOnly
+                helperText="Hak akses dikelola oleh sistem."
+              />
+            </View>
+          </View>
+
+          <View style={s.formFooter}>
+            <Text style={s.formFooterHint}>
+              Perubahan nama dan nomor telepon disimpan pada akun Anda.
+            </Text>
+            <AdminButton
+              label={saving ? 'Menyimpan...' : 'Simpan perubahan'}
+              icon="save"
+              variant="gradient"
+              gradientColors={AdminTheme.gradients.profileSave}
+              disabled={!hasChanges || saving}
+              loading={saving}
+              onPress={onSave}
+            />
+          </View>
+        </AdminCard>
+
+        <AdminCard radius={Radii.xxl}>
+          <View style={s.securityHeader}>
+            <View style={s.securityIconBox}>
+              <AdminIcon name="keyRound" size={18} color={C.blue} />
+            </View>
+            <View style={s.flexOne}>
+              <Text style={s.sectionEyebrow}>Keamanan</Text>
+              <Text style={s.sectionTitle}>Akses & keamanan</Text>
+            </View>
+          </View>
+
+          <View style={s.securityRow}>
+            <View style={s.rowIconGray}>
+              <AdminIcon name="lockKeyhole" size={16} color={C.bodySecondary} />
+            </View>
+            <View style={s.flexOne}>
+              <Text style={s.secRowTitle}>Kata sandi</Text>
+              <Text style={s.secRowDesc}>Ubah kata sandi akun untuk menjaga keamanan.</Text>
+            </View>
+            <AdminButton
+              label={passwordOpen ? 'Tutup' : 'Ubah kata sandi'}
+              icon={passwordOpen ? 'x' : 'keyRound'}
+              variant="secondary"
+              disabled={passwordSaving}
+              onPress={() => (passwordOpen ? closePasswordForm() : setPasswordOpen(true))}
+            />
+          </View>
+
+          {passwordOpen ? (
+            <View style={s.passwordPanel}>
+              <Field
+                label="Kata sandi saat ini"
+                value={currentPassword}
+                onChangeText={setCurrentPassword}
+                placeholder="Masukkan kata sandi saat ini"
+                secureTextEntry={!showPasswords}
+                maxLength={100}
+              />
+              <View style={[s.formGrid, twoColForm && s.formGridTwoCol]}>
+                <View style={twoColForm ? s.formColHalf : undefined}>
+                  <Field
+                    label="Kata sandi baru"
+                    value={newPassword}
+                    onChangeText={setNewPassword}
+                    placeholder="8 sampai 100 karakter"
+                    secureTextEntry={!showPasswords}
+                    maxLength={100}
+                  />
+                </View>
+                <View style={twoColForm ? s.formColHalf : undefined}>
+                  <Field
+                    label="Ulangi kata sandi baru"
+                    value={confirmPassword}
+                    onChangeText={setConfirmPassword}
+                    placeholder="Ulangi kata sandi baru"
+                    secureTextEntry={!showPasswords}
+                    maxLength={100}
+                  />
+                </View>
+              </View>
+
+              <View style={s.passwordFooter}>
+                <View style={s.passwordLinks}>
+                  <AdminButton
+                    label="Batal"
+                    variant="secondary"
+                    disabled={passwordSaving}
+                    onPress={closePasswordForm}
+                  />
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => setShowPasswords((v) => !v)}
+                    style={s.inlineTextBtn}
+                  >
+                    <AdminIcon
+                      name={showPasswords ? 'eyeOff' : 'eye'}
+                      size={15}
+                      color={C.primaryHighlight}
+                    />
+                    <Text style={s.inlineTextBtnLabel}>
+                      {showPasswords ? 'Sembunyikan' : 'Tampilkan'}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="link"
+                    onPress={() => router.push('/forgot-password' as never)}
+                    style={s.inlineTextBtn}
+                  >
+                    <Text style={s.forgotText}>Lupa kata sandi?</Text>
+                  </Pressable>
+                </View>
+
+                <AdminButton
+                  label={passwordSaving ? 'Menyimpan...' : 'Simpan kata sandi'}
+                  icon="keyRound"
+                  variant="gradient"
+                  gradientColors={AdminTheme.gradients.profileSave}
+                  loading={passwordSaving}
+                  onPress={onSavePassword}
+                />
+              </View>
+            </View>
+          ) : null}
+
+          <View style={[s.securityRow, s.securityRowDivider]}>
+            <View style={s.rowIconGray}>
+              <AdminIcon name="shieldCheck" size={16} color={C.bodySecondary} />
+            </View>
+            <View style={s.flexOne}>
+              <Text style={s.secRowTitle}>Verifikasi dua langkah</Text>
+              <Text style={s.secRowDesc}>
+                Fitur verifikasi dua langkah belum tersedia untuk akun ini.
+              </Text>
+            </View>
+            <StatusBadge label="Belum tersedia" tone="slate" />
+          </View>
+        </AdminCard>
+      </View>
+    </View>
+  );
+}
+
 export function AdminProfileScreen() {
   const { user } = useAdminAuth();
-  const { isDesktop, isTablet } = useResponsiveLayout();
-  const twoColLayout = isDesktop || isTablet;
 
   const [profile, setProfile] = useState<AdminProfile | null>(null);
   const [name, setName] = useState(user?.name || '');
@@ -205,232 +500,31 @@ export function AdminProfileScreen() {
       {!profile ? (
         <ErrorState message={problem || 'Profil belum tersedia.'} onRetry={refreshProfile} />
       ) : (
-        <View style={[s.layoutGrid, twoColLayout && s.layoutGridWide]}>
-          <AdminCard radius={Radii.xxl} style={[s.asideCard, twoColLayout && s.asideCardWide]}>
-            <View style={s.avatarSection}>
-              <View style={s.avatarRing}>
-                <GradientBackdrop colors={AdminTheme.gradients.avatar} radius={999} horizontal={false} />
-                <View style={s.avatarInner}>
-                  <Text style={s.avatarInitials}>{initials}</Text>
-                </View>
-                <View style={s.avatarShield}>
-                  <AdminIcon name="shieldCheck" size={16} color="#ffffff" />
-                </View>
-              </View>
-              <Text numberOfLines={1} style={s.heroName}>
-                {profile.name || 'Pengguna'}
-              </Text>
-              <View style={s.roleBadge}>
-                <AdminIcon name="shieldCheck" size={13} color={C.primaryDark} />
-                <Text style={s.roleBadgeText}>{currentRoleLabel}</Text>
-              </View>
-            </View>
-
-            <View style={s.asideDetails}>
-              <View style={s.asideRow}>
-                <View style={[s.asideIconBox, { backgroundColor: C.blueSoft }]}>
-                  <AdminIcon name="mail" size={16} color={C.blue} />
-                </View>
-                <Text numberOfLines={1} style={s.asideRowText}>
-                  {profile.email}
-                </Text>
-              </View>
-
-              {profile.created_at ? (
-                <View style={s.asideRow}>
-                  <View style={[s.asideIconBox, { backgroundColor: C.violetSoft }]}>
-                    <AdminIcon name="calendarDays" size={16} color={C.violet} />
-                  </View>
-                  <View style={s.flexOne}>
-                    <Text style={s.asideRowLabel}>Terdaftar sejak</Text>
-                    <Text style={s.asideRowValue}>{formatLongDate(profile.created_at)}</Text>
-                  </View>
-                </View>
-              ) : null}
-            </View>
-
-            <View style={s.roleInfoBox}>
-              <View style={s.roleInfoHead}>
-                <AdminIcon name="shieldCheck" size={16} color={C.emerald} />
-                <Text style={s.roleInfoTitle}>Role akun: {currentRoleLabel}</Text>
-              </View>
-              <Text style={s.roleInfoDesc}>
-                Akses dashboard admin diberikan sesuai peran akun yang terdaftar.
-              </Text>
-            </View>
-          </AdminCard>
-
-          <View style={s.mainStack}>
-            <AdminCard radius={Radii.xxl}>
-              <View style={s.sectionHead}>
-                <Text style={s.sectionEyebrow}>Informasi akun</Text>
-                <Text style={s.sectionTitle}>Data administrator</Text>
-              </View>
-
-              <View style={s.formGrid}>
-                <Field
-                  label="Nama administrator"
-                  leftIcon="userRound"
-                  value={name}
-                  onChangeText={setName}
-                  placeholder="Nama lengkap"
-                  maxLength={150}
-                />
-                <Field
-                  label="Alamat email"
-                  leftIcon="mail"
-                  value={profile.email}
-                  readOnly
-                  helperText="Email login hanya dapat diubah melalui dukungan administrator."
-                />
-                <Field
-                  label="Nomor telepon"
-                  optional
-                  leftIcon="phone"
-                  value={phone}
-                  onChangeText={setPhone}
-                  placeholder="Tambahkan nomor telepon"
-                  keyboardType="phone-pad"
-                  maxLength={30}
-                />
-                <Field
-                  label="Jabatan"
-                  leftIcon="shieldCheck"
-                  value={currentRoleLabel}
-                  readOnly
-                  helperText="Hak akses dikelola oleh sistem."
-                />
-              </View>
-
-              <View style={s.formFooter}>
-                <Text style={s.formFooterHint}>
-                  Perubahan nama dan nomor telepon disimpan pada akun Anda.
-                </Text>
-                <AdminButton
-                  label={saving ? 'Menyimpan...' : 'Simpan perubahan'}
-                  icon="save"
-                  variant="gradient"
-                  gradientColors={AdminTheme.gradients.profileSave}
-                  disabled={!hasChanges || saving}
-                  loading={saving}
-                  onPress={() => void save()}
-                />
-              </View>
-            </AdminCard>
-
-            <AdminCard radius={Radii.xxl}>
-              <View style={s.securityHeader}>
-                <View style={s.securityIconBox}>
-                  <AdminIcon name="keyRound" size={18} color={C.blue} />
-                </View>
-                <View style={s.flexOne}>
-                  <Text style={s.sectionEyebrow}>Keamanan</Text>
-                  <Text style={s.sectionTitle}>Akses & keamanan</Text>
-                </View>
-              </View>
-
-              <View style={s.securityRow}>
-                <View style={s.rowIconGray}>
-                  <AdminIcon name="lockKeyhole" size={16} color={C.bodySecondary} />
-                </View>
-                <View style={s.flexOne}>
-                  <Text style={s.secRowTitle}>Kata sandi</Text>
-                  <Text style={s.secRowDesc}>Ubah kata sandi akun untuk menjaga keamanan.</Text>
-                </View>
-                <AdminButton
-                  label={passwordOpen ? 'Tutup' : 'Ubah kata sandi'}
-                  icon={passwordOpen ? 'x' : 'keyRound'}
-                  variant="secondary"
-                  disabled={passwordSaving}
-                  onPress={() => (passwordOpen ? closePasswordForm() : setPasswordOpen(true))}
-                />
-              </View>
-
-              {passwordOpen ? (
-                <View style={s.passwordPanel}>
-                  <Field
-                    label="Kata sandi saat ini"
-                    value={currentPassword}
-                    onChangeText={setCurrentPassword}
-                    placeholder="Masukkan kata sandi saat ini"
-                    secureTextEntry={!showPasswords}
-                    maxLength={100}
-                  />
-                  <Field
-                    label="Kata sandi baru"
-                    value={newPassword}
-                    onChangeText={setNewPassword}
-                    placeholder="8 sampai 100 karakter"
-                    secureTextEntry={!showPasswords}
-                    maxLength={100}
-                  />
-                  <Field
-                    label="Ulangi kata sandi baru"
-                    value={confirmPassword}
-                    onChangeText={setConfirmPassword}
-                    placeholder="Ulangi kata sandi baru"
-                    secureTextEntry={!showPasswords}
-                    maxLength={100}
-                  />
-
-                  <View style={s.passwordFooter}>
-                    <View style={s.passwordLinks}>
-                      <AdminButton
-                        label="Batal"
-                        variant="secondary"
-                        disabled={passwordSaving}
-                        onPress={closePasswordForm}
-                      />
-                      <Pressable
-                        accessibilityRole="button"
-                        onPress={() => setShowPasswords((v) => !v)}
-                        style={s.inlineTextBtn}
-                      >
-                        <AdminIcon
-                          name={showPasswords ? 'eyeOff' : 'eye'}
-                          size={15}
-                          color={C.primaryHighlight}
-                        />
-                        <Text style={s.inlineTextBtnLabel}>
-                          {showPasswords ? 'Sembunyikan' : 'Tampilkan'}
-                        </Text>
-                      </Pressable>
-                      <Pressable
-                        accessibilityRole="link"
-                        onPress={() => router.push('/forgot-password' as never)}
-                        style={s.inlineTextBtn}
-                      >
-                        <Text style={s.forgotText}>Lupa kata sandi?</Text>
-                      </Pressable>
-                    </View>
-
-                    <AdminButton
-                      label={passwordSaving ? 'Menyimpan...' : 'Simpan kata sandi'}
-                      icon="keyRound"
-                      variant="gradient"
-                      gradientColors={AdminTheme.gradients.profileSave}
-                      loading={passwordSaving}
-                      onPress={() => void savePassword()}
-                    />
-                  </View>
-                </View>
-              ) : null}
-
-              <View style={[s.securityRow, s.securityRowDivider]}>
-                <View style={s.rowIconGray}>
-                  <AdminIcon name="shieldCheck" size={16} color={C.bodySecondary} />
-                </View>
-                <View style={s.flexOne}>
-                  <Text style={s.secRowTitle}>Verifikasi dua langkah</Text>
-                  <Text style={s.secRowDesc}>
-                    Fitur verifikasi dua langkah belum tersedia untuk akun ini.
-                  </Text>
-                </View>
-                <StatusBadge label="Belum tersedia" tone="slate" />
-              </View>
-            </AdminCard>
-          </View>
-        </View>
+        <ProfileBody
+          profile={profile}
+          initials={initials}
+          currentRoleLabel={currentRoleLabel}
+          name={name}
+          setName={setName}
+          phone={phone}
+          setPhone={setPhone}
+          hasChanges={hasChanges}
+          saving={saving}
+          onSave={() => void save()}
+          passwordOpen={passwordOpen}
+          setPasswordOpen={setPasswordOpen}
+          closePasswordForm={closePasswordForm}
+          passwordSaving={passwordSaving}
+          currentPassword={currentPassword}
+          setCurrentPassword={setCurrentPassword}
+          newPassword={newPassword}
+          setNewPassword={setNewPassword}
+          confirmPassword={confirmPassword}
+          setConfirmPassword={setConfirmPassword}
+          showPasswords={showPasswords}
+          setShowPasswords={setShowPasswords}
+          onSavePassword={() => void savePassword()}
+        />
       )}
     </PageFrame>
   );
@@ -441,7 +535,7 @@ const s = StyleSheet.create({
   layoutGrid: { gap: 16 },
   layoutGridWide: { flexDirection: 'row', alignItems: 'flex-start' },
   asideCard: { gap: 16 },
-  asideCardWide: { width: 310 },
+  asideCardWide: { width: 290 },
   mainStack: { flex: 1, minWidth: 0, gap: 16 },
   avatarSection: { alignItems: 'center' },
   avatarRing: {
@@ -529,6 +623,8 @@ const s = StyleSheet.create({
   },
   sectionTitle: { marginTop: 3, color: C.ink, fontSize: 17, fontWeight: '800' },
   formGrid: { gap: 14 },
+  formGridTwoCol: { flexDirection: 'row', flexWrap: 'wrap', gap: 14 },
+  formColHalf: { width: '48.2%', flexGrow: 1, minWidth: 210 },
   formFooter: {
     flexDirection: 'row',
     flexWrap: 'wrap',

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -27,6 +27,19 @@ import { AdminTheme, FontFamilies, Radii } from '@/theme/designSystem';
 import { AdminIcon, type AdminIconName } from './AppIcons';
 
 const C = AdminTheme.colors;
+
+const ContentWidthContext = createContext<number | null>(null);
+
+export function useAdminContentWidth(maxWidth = 1160) {
+  const measured = useContext(ContentWidthContext);
+  const { innerWidth } = useResponsiveLayout();
+  return measured ?? Math.min(innerWidth, maxWidth);
+}
+
+export function gridItemWidth(availableWidth: number, columns: number, gap = 12): number | `${number}%` {
+  if (columns <= 1) return '100%';
+  return Math.floor((availableWidth - gap * (columns - 1)) / columns);
+}
 
 export function Text({ style, ...props }: TextProps) {
   const flat = StyleSheet.flatten(style);
@@ -145,9 +158,11 @@ export function PageFrame({
   children: ReactNode;
   maxWidth?: number;
 }) {
-  const { bottomInset, gutter, insets, isTablet, isDesktop } = useResponsiveLayout();
+  const { bottomInset, gutter, insets, innerWidth, isTablet, isDesktop } = useResponsiveLayout();
+  const [measuredWidth, setMeasuredWidth] = useState<number | null>(null);
   const horizontalPad = Math.max(gutter, insets.left, insets.right);
-  const wideHeader = isTablet || isDesktop;
+  const effectiveWidth = measuredWidth ?? Math.min(innerWidth, maxWidth);
+  const wideHeader = (isTablet || isDesktop) && effectiveWidth >= 560;
 
   return (
     <ScrollView
@@ -160,19 +175,27 @@ export function PageFrame({
       }}
       keyboardShouldPersistTaps="handled"
     >
-      <View style={{ width: '100%', maxWidth }}>
-        <View style={[s.pageHeader, wideHeader && s.pageHeaderWide]}>
-          <View style={s.pageHeaderText}>
-            <View style={s.eyebrowRow}>
-              {eyebrowIcon ? <AdminIcon name={eyebrowIcon} size={14} color={C.primaryHighlight} /> : null}
-              <Text style={s.eyebrow}>{eyebrow}</Text>
+      <View
+        style={{ width: '100%', maxWidth }}
+        onLayout={(event) => {
+          const next = Math.round(event.nativeEvent.layout.width);
+          if (next > 0 && next !== measuredWidth) setMeasuredWidth(next);
+        }}
+      >
+        <ContentWidthContext.Provider value={effectiveWidth}>
+          <View style={[s.pageHeader, wideHeader && s.pageHeaderWide]}>
+            <View style={s.pageHeaderText}>
+              <View style={s.eyebrowRow}>
+                {eyebrowIcon ? <AdminIcon name={eyebrowIcon} size={14} color={C.primaryHighlight} /> : null}
+                <Text style={s.eyebrow}>{eyebrow}</Text>
+              </View>
+              <Text style={s.pageTitle}>{title}</Text>
+              {subtitle ? <Text style={s.pageSubtitle}>{subtitle}</Text> : null}
             </View>
-            <Text style={s.pageTitle}>{title}</Text>
-            {subtitle ? <Text style={s.pageSubtitle}>{subtitle}</Text> : null}
+            {actions ? <View style={s.headerActions}>{actions}</View> : null}
           </View>
-          {actions ? <View style={s.headerActions}>{actions}</View> : null}
-        </View>
-        <View style={s.pageContent}>{children}</View>
+          <View style={s.pageContent}>{children}</View>
+        </ContentWidthContext.Provider>
       </View>
     </ScrollView>
   );
@@ -298,6 +321,7 @@ export function StatCard({
   icon,
   tone = 'indigo',
   width,
+  compact = false,
 }: {
   label: string;
   value: string | number;
@@ -305,6 +329,7 @@ export function StatCard({
   icon: AdminIconName;
   tone?: 'blue' | 'purple' | 'violet' | 'indigo';
   width?: number | `${number}%`;
+  compact?: boolean;
 }) {
   const toneMap = {
     blue: { bg: C.blueSoft, fg: C.blue },
@@ -314,16 +339,23 @@ export function StatCard({
   }[tone];
 
   return (
-    <AdminCard style={[s.statCard, width ? { width } : null]}>
-      <View style={s.statTop}>
+    <AdminCard style={[s.statCard, compact && s.statCardCompact, width ? { width } : null]}>
+      <View style={[s.statTop, compact && s.statTopCompact]}>
         <View style={s.flexOne}>
-          <Text style={s.statLabel}>{label}</Text>
-          <Text numberOfLines={1} adjustsFontSizeToFit style={s.statValue}>
+          <Text numberOfLines={2} style={[s.statLabel, compact && s.statLabelCompact]}>
+            {label}
+          </Text>
+          <Text
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.72}
+            style={[s.statValue, compact && s.statValueCompact]}
+          >
             {typeof value === 'number' ? value.toLocaleString('id-ID') : value}
           </Text>
         </View>
-        <View style={[s.statIconBox, { backgroundColor: toneMap.bg }]}>
-          <AdminIcon name={icon} size={18} color={toneMap.fg} />
+        <View style={[s.statIconBox, compact && s.statIconBoxCompact, { backgroundColor: toneMap.bg }]}>
+          <AdminIcon name={icon} size={compact ? 15 : 18} color={toneMap.fg} />
         </View>
       </View>
       {note ? (
@@ -1022,11 +1054,18 @@ const s = StyleSheet.create({
     padding: 15,
     flexGrow: 1,
   },
+  statCardCompact: {
+    gap: 8,
+    padding: 12,
+  },
   statTop: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     justifyContent: 'space-between',
     gap: 10,
+  },
+  statTopCompact: {
+    gap: 6,
   },
   statLabel: {
     color: C.muted,
@@ -1035,6 +1074,10 @@ const s = StyleSheet.create({
     letterSpacing: 1.2,
     textTransform: 'uppercase',
   },
+  statLabelCompact: {
+    fontSize: 9.5,
+    letterSpacing: 0.8,
+  },
   statValue: {
     marginTop: 6,
     color: C.ink,
@@ -1042,12 +1085,21 @@ const s = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: -0.3,
   },
+  statValueCompact: {
+    marginTop: 4,
+    fontSize: 18,
+  },
   statIconBox: {
     width: 40,
     height: 40,
     borderRadius: Radii.md,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  statIconBoxCompact: {
+    width: 32,
+    height: 32,
+    borderRadius: Radii.sm,
   },
   statFoot: {
     flexDirection: 'row',

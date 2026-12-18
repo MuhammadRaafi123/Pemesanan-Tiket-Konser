@@ -1,8 +1,7 @@
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { apiPatch, apiPost, type AuthUser } from '@/components/mobile/api';
 import { fetchAdminUsers, type AdminUser } from '@/components/mobile/adminApi';
-import { useResponsiveLayout } from '@/components/mobile/useResponsiveLayout';
 import {
   AdminButton,
   AdminCard,
@@ -20,6 +19,8 @@ import {
   StatCard,
   StatusBadge,
   Text,
+  gridItemWidth,
+  useAdminContentWidth,
   useAdminResource,
 } from '@/components/ui/AdminPrimitives';
 import { AdminIcon } from '@/components/ui/AppIcons';
@@ -36,10 +37,35 @@ const ROLE_OPTIONS: { role: AdminUser['role']; title: string; description: strin
   { role: 'super_admin', title: 'Super admin', description: 'Kelola operasional dan hak akses pengguna.' },
 ];
 
+function UsersStatGrid({
+  total,
+  customers,
+  staff,
+  admins,
+}: {
+  total: number;
+  customers: number;
+  staff: number;
+  admins: number;
+}) {
+  const contentWidth = useAdminContentWidth(1160);
+  const statCols = contentWidth >= 820 ? 4 : contentWidth < 330 ? 1 : 2;
+  const statWidth = gridItemWidth(contentWidth, statCols, 12);
+  const compactStats = statCols === 2 && contentWidth < 480;
+
+  return (
+    <View style={s.statGrid}>
+      <StatCard label="Total pengguna" value={total} icon="users" tone="indigo" width={statWidth} compact={compactStats} />
+      <StatCard label="Pelanggan" value={customers} icon="userRound" tone="blue" width={statWidth} compact={compactStats} />
+      <StatCard label="Petugas" value={staff} icon="shieldCheck" tone="violet" width={statWidth} compact={compactStats} />
+      <StatCard label="Admin dan super admin" value={admins} icon="keyRound" tone="purple" width={statWidth} compact={compactStats} />
+    </View>
+  );
+}
+
 export function AdminUsersScreen({ currentUser }: { currentUser: AuthUser }) {
   const resource = useAdminResource(fetchAdminUsers);
   const users = resource.data || EMPTY_USERS;
-  const { isNarrow, isDesktop, getCardWidth, innerWidth } = useResponsiveLayout();
 
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState<'all' | AdminUser['role']>('all');
@@ -133,9 +159,8 @@ export function AdminUsersScreen({ currentUser }: { currentUser: AuthUser }) {
     }
   };
 
-  const statCols = isDesktop ? 4 : isNarrow ? 1 : 2;
-  const statWidth = getCardWidth(statCols, 12, Math.min(innerWidth, 1160));
-  const detailCols = isNarrow ? 1 : 2;
+  const { width: windowWidth } = useWindowDimensions();
+  const detailCols = windowWidth < 520 ? 1 : 2;
 
   const headerActions = (
     <>
@@ -184,12 +209,12 @@ export function AdminUsersScreen({ currentUser }: { currentUser: AuthUser }) {
       <NoticeBanner message={notice} tone="success" />
       <NoticeBanner message={problem || resource.error} tone="error" />
 
-      <View style={s.statGrid}>
-        <StatCard label="Total pengguna" value={users.length} icon="users" tone="indigo" width={statWidth} />
-        <StatCard label="Pelanggan" value={customerCount} icon="userRound" tone="blue" width={statWidth} />
-        <StatCard label="Petugas" value={staffCount} icon="shieldCheck" tone="violet" width={statWidth} />
-        <StatCard label="Admin dan super admin" value={adminCount} icon="keyRound" tone="purple" width={statWidth} />
-      </View>
+      <UsersStatGrid
+        total={users.length}
+        customers={customerCount}
+        staff={staffCount}
+        admins={adminCount}
+      />
 
       <AdminCard style={s.filterCard}>
         <SearchField

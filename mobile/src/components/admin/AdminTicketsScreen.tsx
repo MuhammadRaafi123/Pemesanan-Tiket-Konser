@@ -8,7 +8,6 @@ import {
   type AdminEvent,
   type AdminTicket,
 } from '@/components/mobile/adminApi';
-import { useResponsiveLayout } from '@/components/mobile/useResponsiveLayout';
 import {
   AdminButton,
   AdminCard,
@@ -25,6 +24,8 @@ import {
   SelectField,
   StatCard,
   Text,
+  gridItemWidth,
+  useAdminContentWidth,
   useAdminResource,
 } from '@/components/ui/AdminPrimitives';
 import { AdminIcon } from '@/components/ui/AppIcons';
@@ -38,12 +39,168 @@ function soldCount(ticket: AdminTicket) {
   return Math.max(Number(ticket.quota) - Number(ticket.remaining), 0);
 }
 
+function TicketsBody({
+  tickets,
+  events,
+  loading,
+  error,
+  notice,
+  problem,
+  search,
+  setSearch,
+  busy,
+  onOpenForm,
+  onDelete,
+  onRetry,
+}: {
+  tickets: AdminTicket[];
+  events: AdminEvent[];
+  loading: boolean;
+  error: string;
+  notice: string;
+  problem: string;
+  search: string;
+  setSearch: (v: string) => void;
+  busy: boolean;
+  onOpenForm: (ticket?: AdminTicket) => void;
+  onDelete: (ticket: AdminTicket) => void;
+  onRetry: () => void;
+}) {
+  const contentWidth = useAdminContentWidth(1160);
+  const filtered = useMemo(() => {
+    const query = search.trim().toLocaleLowerCase('id');
+    if (!query) return tickets;
+    return tickets.filter((ticket) =>
+      `${ticket.category_name} ${ticket.events?.title || ''}`
+        .toLocaleLowerCase('id')
+        .includes(query),
+    );
+  }, [search, tickets]);
+
+  const totalSold = tickets.reduce((sum, ticket) => sum + soldCount(ticket), 0);
+  const totalRemaining = tickets.reduce((sum, ticket) => sum + Number(ticket.remaining || 0), 0);
+  const statCols = contentWidth < 540 ? 1 : 3;
+  const statWidth = gridItemWidth(contentWidth, statCols, 12);
+
+  return (
+    <>
+      {events.length === 0 && !loading ? (
+        <View style={s.warningBanner}>
+          <AdminIcon name="alertCircle" size={16} color={C.amber} />
+          <Text style={s.warningText}>
+            Belum ada event. Buat event terlebih dahulu di halaman{' '}
+            <Text onPress={() => router.push('/admin/events' as never)} style={s.warningLink}>
+              Event
+            </Text>
+            .
+          </Text>
+        </View>
+      ) : null}
+
+      <NoticeBanner message={notice} tone="success" />
+      <NoticeBanner message={problem || error} tone="error" />
+
+      <View style={s.statGrid}>
+        <StatCard label="Kategori tiket" value={tickets.length} icon="ticket" tone="indigo" width={statWidth} />
+        <StatCard label="Tiket terjual" value={totalSold} icon="shoppingBag" tone="purple" width={statWidth} />
+        <StatCard label="Tiket tersedia" value={totalRemaining} icon="calendarDays" tone="blue" width={statWidth} />
+      </View>
+
+      <AdminCard>
+        <SearchField
+          value={search}
+          onChangeText={setSearch}
+          placeholder="Cari kategori atau nama event..."
+        />
+      </AdminCard>
+
+      {error && tickets.length === 0 ? (
+        <ErrorState message={error} onRetry={onRetry} />
+      ) : filtered.length === 0 ? (
+        <EmptyState
+          icon="ticket"
+          title={tickets.length === 0 ? 'Belum ada kategori tiket' : 'Kategori tidak ditemukan'}
+          description={
+            tickets.length === 0
+              ? 'Buat kategori agar pelanggan dapat memesan tiket event.'
+              : 'Coba kata kunci pencarian yang lain.'
+          }
+          action={
+            tickets.length === 0 && events.length > 0 ? (
+              <AdminButton
+                label="Tambah kategori"
+                icon="plus"
+                variant="gradient"
+                onPress={() => onOpenForm()}
+              />
+            ) : undefined
+          }
+        />
+      ) : (
+        <AdminCard style={s.listCard}>
+          {filtered.map((ticket, idx) => {
+            const sold = soldCount(ticket);
+            const quotaNum = Number(ticket.quota) || 0;
+            const pct = quotaNum > 0 ? Math.min((sold / quotaNum) * 100, 100) : 0;
+            return (
+              <View key={String(ticket.id)} style={[s.ticketRow, idx > 0 && s.ticketRowDivider]}>
+                <View style={s.ticketTop}>
+                  <View style={s.flexOne}>
+                    <Text style={s.ticketName}>{ticket.category_name}</Text>
+                    <Text numberOfLines={2} style={s.ticketEvent}>
+                      {ticket.events?.title || `Event #${ticket.event_id}`}
+                    </Text>
+                  </View>
+                  <Text style={s.ticketPrice}>{rupiah(Number(ticket.price))}</Text>
+                </View>
+
+                <View style={s.progressMeta}>
+                  <Text style={s.progressMetaText}>
+                    Terjual {sold.toLocaleString('id-ID')} / {quotaNum.toLocaleString('id-ID')}
+                  </Text>
+                  <Text style={s.progressMetaText}>
+                    {Number(ticket.remaining).toLocaleString('id-ID')} tersedia
+                  </Text>
+                </View>
+
+                <View style={s.progressTrack}>
+                  <View style={[s.progressFill, { width: `${pct}%` }]} />
+                </View>
+
+                <View style={s.cardFooter}>
+                  <AdminButton
+                    label="Edit"
+                    icon="pencil"
+                    variant="ghost"
+                    onPress={() => onOpenForm(ticket)}
+                  />
+                  <AdminButton
+                    label="Hapus"
+                    icon="trash"
+                    variant="danger"
+                    disabled={busy}
+                    onPress={() => onDelete(ticket)}
+                  />
+                </View>
+              </View>
+            );
+          })}
+          <View style={s.listFooter}>
+            <Text style={s.resultsCount}>
+              Menampilkan {filtered.length} dari {tickets.length} kategori
+            </Text>
+          </View>
+        </AdminCard>
+      )}
+    </>
+  );
+}
+
 export function AdminTicketsScreen() {
   const ticketsResource = useAdminResource(fetchAdminTickets);
   const eventsResource = useAdminResource(fetchAdminEvents);
   const tickets = ticketsResource.data || EMPTY_TICKETS;
   const events = eventsResource.data || EMPTY_EVENTS;
-  const { isNarrow, getCardWidth, innerWidth } = useResponsiveLayout();
 
   const [search, setSearch] = useState('');
   const [formOpen, setFormOpen] = useState(false);
@@ -57,16 +214,6 @@ export function AdminTicketsScreen() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [problem, setProblem] = useState('');
-
-  const filtered = useMemo(() => {
-    const query = search.trim().toLocaleLowerCase('id');
-    if (!query) return tickets;
-    return tickets.filter((ticket) =>
-      `${ticket.category_name} ${ticket.events?.title || ''}`
-        .toLocaleLowerCase('id')
-        .includes(query),
-    );
-  }, [search, tickets]);
 
   const openForm = (ticket?: AdminTicket) => {
     setEditing(ticket || null);
@@ -150,10 +297,6 @@ export function AdminTicketsScreen() {
   };
 
   const loading = ticketsResource.loading || eventsResource.loading;
-  const totalSold = tickets.reduce((sum, ticket) => sum + soldCount(ticket), 0);
-  const totalRemaining = tickets.reduce((sum, ticket) => sum + Number(ticket.remaining || 0), 0);
-  const statCols = isNarrow ? 1 : 3;
-  const statWidth = getCardWidth(statCols, 12, Math.min(innerWidth, 1160));
 
   const headerActions = (
     <>
@@ -181,6 +324,7 @@ export function AdminTicketsScreen() {
         title="Kategori Tiket"
         subtitle="Atur harga dan kuota tiket untuk setiap event."
         actions={headerActions}
+        maxWidth={1160}
       >
         <LoadingState label="Memuat kategori tiket..." />
       </PageFrame>
@@ -195,114 +339,20 @@ export function AdminTicketsScreen() {
       actions={headerActions}
       maxWidth={1160}
     >
-      {events.length === 0 && !loading ? (
-        <View style={s.warningBanner}>
-          <AdminIcon name="alertCircle" size={16} color={C.amber} />
-          <Text style={s.warningText}>
-            Belum ada event. Buat event terlebih dahulu di halaman{' '}
-            <Text onPress={() => router.push('/admin/events' as never)} style={s.warningLink}>
-              Event
-            </Text>
-            .
-          </Text>
-        </View>
-      ) : null}
-
-      <NoticeBanner message={notice} tone="success" />
-      <NoticeBanner message={problem || ticketsResource.error || eventsResource.error} tone="error" />
-
-      <View style={s.statGrid}>
-        <StatCard label="Kategori tiket" value={tickets.length} icon="ticket" tone="indigo" width={statWidth} />
-        <StatCard label="Tiket terjual" value={totalSold} icon="shoppingBag" tone="purple" width={statWidth} />
-        <StatCard label="Tiket tersedia" value={totalRemaining} icon="calendarDays" tone="blue" width={statWidth} />
-      </View>
-
-      <AdminCard>
-        <SearchField
-          value={search}
-          onChangeText={setSearch}
-          placeholder="Cari kategori atau nama event..."
-        />
-      </AdminCard>
-
-      {ticketsResource.error && !ticketsResource.data ? (
-        <ErrorState message={ticketsResource.error} onRetry={() => void ticketsResource.refresh()} />
-      ) : filtered.length === 0 ? (
-        <EmptyState
-          icon="ticket"
-          title={tickets.length === 0 ? 'Belum ada kategori tiket' : 'Kategori tidak ditemukan'}
-          description={
-            tickets.length === 0
-              ? 'Buat kategori agar pelanggan dapat memesan tiket event.'
-              : 'Coba kata kunci pencarian yang lain.'
-          }
-          action={
-            tickets.length === 0 && events.length > 0 ? (
-              <AdminButton
-                label="Tambah kategori"
-                icon="plus"
-                variant="gradient"
-                onPress={() => openForm()}
-              />
-            ) : undefined
-          }
-        />
-      ) : (
-        <AdminCard style={s.listCard}>
-          {filtered.map((ticket, idx) => {
-            const sold = soldCount(ticket);
-            const quotaNum = Number(ticket.quota) || 0;
-            const pct = quotaNum > 0 ? Math.min((sold / quotaNum) * 100, 100) : 0;
-            return (
-              <View key={String(ticket.id)} style={[s.ticketRow, idx > 0 && s.ticketRowDivider]}>
-                <View style={s.ticketTop}>
-                  <View style={s.flexOne}>
-                    <Text style={s.ticketName}>{ticket.category_name}</Text>
-                    <Text numberOfLines={1} style={s.ticketEvent}>
-                      {ticket.events?.title || `Event #${ticket.event_id}`}
-                    </Text>
-                  </View>
-                  <Text style={s.ticketPrice}>{rupiah(Number(ticket.price))}</Text>
-                </View>
-
-                <View style={s.progressMeta}>
-                  <Text style={s.progressMetaText}>
-                    Terjual {sold.toLocaleString('id-ID')} / {quotaNum.toLocaleString('id-ID')}
-                  </Text>
-                  <Text style={s.progressMetaText}>
-                    {Number(ticket.remaining).toLocaleString('id-ID')} tersedia
-                  </Text>
-                </View>
-
-                <View style={s.progressTrack}>
-                  <View style={[s.progressFill, { width: `${pct}%` }]} />
-                </View>
-
-                <View style={s.cardFooter}>
-                  <AdminButton
-                    label="Edit"
-                    icon="pencil"
-                    variant="ghost"
-                    onPress={() => openForm(ticket)}
-                  />
-                  <AdminButton
-                    label="Hapus"
-                    icon="trash"
-                    variant="danger"
-                    disabled={busy}
-                    onPress={() => setDeleteTarget(ticket)}
-                  />
-                </View>
-              </View>
-            );
-          })}
-          <View style={s.listFooter}>
-            <Text style={s.resultsCount}>
-              Menampilkan {filtered.length} dari {tickets.length} kategori
-            </Text>
-          </View>
-        </AdminCard>
-      )}
+      <TicketsBody
+        tickets={tickets}
+        events={events}
+        loading={loading}
+        error={ticketsResource.error || eventsResource.error}
+        notice={notice}
+        problem={problem}
+        search={search}
+        setSearch={setSearch}
+        busy={busy}
+        onOpenForm={openForm}
+        onDelete={setDeleteTarget}
+        onRetry={() => void ticketsResource.refresh()}
+      />
 
       <FormSheet
         visible={formOpen}
@@ -355,7 +405,7 @@ export function AdminTicketsScreen() {
         />
 
         <View style={s.twoFields}>
-          <View style={s.flexOne}>
+          <View style={s.twoFieldItem}>
             <Field
               label="Harga (Rp)"
               value={price}
@@ -364,7 +414,7 @@ export function AdminTicketsScreen() {
               keyboardType="numeric"
             />
           </View>
-          <View style={s.flexOne}>
+          <View style={s.twoFieldItem}>
             <Field
               label="Kuota"
               value={quota}
@@ -419,11 +469,17 @@ const s = StyleSheet.create({
   listCard: { padding: 0, overflow: 'hidden', gap: 0 },
   ticketRow: { padding: 16, gap: 10 },
   ticketRowDivider: { borderTopWidth: 1, borderTopColor: C.borderDivider },
-  ticketTop: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 },
+  ticketTop: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
   ticketName: { color: C.ink, fontSize: 15, fontWeight: '800' },
   ticketEvent: { marginTop: 2, color: C.muted, fontSize: 12 },
   ticketPrice: { color: C.primaryHighlight, fontSize: 14, fontWeight: '800' },
-  progressMeta: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
+  progressMeta: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 },
   progressMetaText: { color: C.muted, fontSize: 11, fontWeight: '600' },
   progressTrack: {
     height: 7,
@@ -436,7 +492,7 @@ const s = StyleSheet.create({
     borderRadius: Radii.pill,
     backgroundColor: C.primary,
   },
-  cardFooter: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, paddingTop: 2 },
+  cardFooter: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8, paddingTop: 2 },
   listFooter: {
     borderTopWidth: 1,
     borderTopColor: C.borderDivider,
@@ -457,5 +513,6 @@ const s = StyleSheet.create({
   },
   readOnlyText: { color: C.bodySecondary, fontSize: 13, fontWeight: '600' },
   readOnlyHint: { color: C.muted, fontSize: 11 },
-  twoFields: { flexDirection: 'row', gap: 10 },
+  twoFields: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  twoFieldItem: { flex: 1, minWidth: 150 },
 });

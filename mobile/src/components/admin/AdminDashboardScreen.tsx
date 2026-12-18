@@ -4,7 +4,6 @@ import { router } from 'expo-router';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop, Text as SvgText } from 'react-native-svg';
 import { rupiah } from '@/components/mobile/api';
 import { fetchAdminDashboard, type AdminDashboard } from '@/components/mobile/adminApi';
-import { useResponsiveLayout } from '@/components/mobile/useResponsiveLayout';
 import {
   AdminButton,
   AdminCard,
@@ -15,6 +14,8 @@ import {
   StatCard,
   StatusBadge,
   Text,
+  gridItemWidth,
+  useAdminContentWidth,
   useAdminResource,
 } from '@/components/ui/AdminPrimitives';
 import { AdminIcon } from '@/components/ui/AppIcons';
@@ -39,51 +40,25 @@ function smoothLine(points: ChartPoint[]) {
   return path;
 }
 
-export function AdminDashboardScreen() {
-  const { user } = useAdminAuth();
-  const dashboard = useAdminResource(fetchAdminDashboard);
-  const { isNarrow, isDesktop, getCardWidth, innerWidth } = useResponsiveLayout();
+function DashboardBody({
+  data,
+  error,
+  onRefresh,
+}: {
+  data: AdminDashboard;
+  error: string;
+  onRefresh: () => void;
+}) {
+  const contentWidth = useAdminContentWidth(1160);
   const [chartMode, setChartMode] = useState<'new' | 'accumulated'>('new');
   const [selectedMonthIdx, setSelectedMonthIdx] = useState<number | null>(null);
 
-  const firstName = user?.name?.split(' ')[0] || 'Admin';
-  const headerActions = (
-    <>
-      <AdminButton
-        label="Muat ulang"
-        icon="refreshCw"
-        variant="secondary"
-        loading={dashboard.fetching}
-        onPress={() => void dashboard.refresh()}
-      />
-      <AdminButton
-        label="Lihat pesanan"
-        iconRight="arrowUpRight"
-        variant="gradient"
-        onPress={() => router.push('/admin/orders' as never)}
-      />
-    </>
-  );
-
-  if (dashboard.loading && !dashboard.data) {
-    return (
-      <PageFrame eyebrow="Overview" title="Ringkasan bisnis" subtitle={`Selamat datang kembali, ${firstName}.`} actions={headerActions}>
-        <LoadingState label="Memuat dashboard..." />
-      </PageFrame>
-    );
-  }
-
-  if (dashboard.error && !dashboard.data) {
-    return (
-      <PageFrame eyebrow="Overview" title="Ringkasan bisnis" subtitle={`Selamat datang kembali, ${firstName}.`} actions={headerActions}>
-        <ErrorState message={dashboard.error} onRetry={() => void dashboard.refresh()} />
-      </PageFrame>
-    );
-  }
-
-  const data = dashboard.data as AdminDashboard;
-  const statCols = isDesktop ? 4 : isNarrow ? 1 : 2;
-  const statWidth = getCardWidth(statCols, 12, Math.min(innerWidth, 1120));
+  const statCols = contentWidth >= 820 ? 4 : contentWidth < 330 ? 1 : 2;
+  const statWidth = gridItemWidth(contentWidth, statCols, 12);
+  const compactStats = statCols === 2 && contentWidth < 480;
+  const sideBySideCharts = contentWidth >= 820;
+  const stackChartHeader = contentWidth < 500;
+  const compactRows = contentWidth < 380;
 
   const monthlyTrend = data.monthlyTrend ?? [];
   const chartValues = monthlyTrend.reduce<{ label: string; primary: number; secondary: number }[]>((points, month) => {
@@ -114,6 +89,7 @@ export function AdminDashboardScreen() {
   const openPercent = totalEvents > 0 ? Math.round(openRatio * 100) : 0;
   const closedPercent = totalEvents > 0 ? Math.round(100 - openPercent) : 0;
 
+  const donutSize = contentWidth < 320 ? 148 : 172;
   const donutRadius = 64;
   const donutCircumference = 2 * Math.PI * donutRadius;
   const openArcLength = donutCircumference * openRatio;
@@ -121,14 +97,8 @@ export function AdminDashboardScreen() {
   const activeMonth = selectedMonthIdx !== null ? chartValues[selectedMonthIdx] : null;
 
   return (
-    <PageFrame
-      eyebrow="Overview"
-      title="Ringkasan bisnis"
-      subtitle={`Selamat datang kembali, ${firstName}.`}
-      actions={headerActions}
-      maxWidth={1160}
-    >
-      {dashboard.error ? <NoticeBanner message={dashboard.error} tone="error" /> : null}
+    <>
+      {error ? <NoticeBanner message={error} tone="error" /> : null}
 
       <View style={s.statGrid}>
         <StatCard
@@ -138,6 +108,7 @@ export function AdminDashboardScreen() {
           icon="circleDollarSign"
           tone="blue"
           width={statWidth}
+          compact={compactStats}
         />
         <StatCard
           label="Pesanan"
@@ -146,6 +117,7 @@ export function AdminDashboardScreen() {
           icon="shoppingBag"
           tone="purple"
           width={statWidth}
+          compact={compactStats}
         />
         <StatCard
           label="Tiket terjual"
@@ -154,6 +126,7 @@ export function AdminDashboardScreen() {
           icon="ticket"
           tone="violet"
           width={statWidth}
+          compact={compactStats}
         />
         <StatCard
           label="Total event"
@@ -162,13 +135,14 @@ export function AdminDashboardScreen() {
           icon="calendarDays"
           tone="indigo"
           width={statWidth}
+          compact={compactStats}
         />
       </View>
 
-      <View style={[s.analyticsRow, isDesktop && s.analyticsRowDesktop]}>
-        <AdminCard radius={Radii.xxl} style={[s.chartCard, isDesktop && s.chartCardDesktop]}>
-          <View style={s.chartHead}>
-            <View style={s.flexOne}>
+      <View style={[s.analyticsRow, sideBySideCharts && s.analyticsRowDesktop]}>
+        <AdminCard radius={Radii.xxl} style={[s.chartCard, sideBySideCharts && s.chartCardDesktop]}>
+          <View style={[s.chartHead, stackChartHeader && s.chartHeadStacked]}>
+            <View style={stackChartHeader ? undefined : s.flexOne}>
               <Text style={s.cardEyebrow}>Aktivitas pemesanan</Text>
               <Text style={s.cardTitle}>Tren pesanan & tiket</Text>
               <Text style={s.cardSub}>Performa enam bulan terakhir</Text>
@@ -203,7 +177,7 @@ export function AdminDashboardScreen() {
           <View style={s.svgBox}>
             <Svg
               width="100%"
-              height={186}
+              height={contentWidth < 360 ? 162 : 186}
               viewBox="0 0 360 184"
               accessibilityLabel={`Grafik ${chartMode === 'new' ? 'bulanan' : 'akumulasi'} pesanan dan tiket`}
             >
@@ -310,7 +284,7 @@ export function AdminDashboardScreen() {
           </View>
         </AdminCard>
 
-        <AdminCard radius={Radii.xxl} style={[s.donutCard, isDesktop && s.donutCardDesktop]}>
+        <AdminCard radius={Radii.xxl} style={[s.donutCard, sideBySideCharts && s.donutCardDesktop]}>
           <View style={s.donutHead}>
             <View style={s.flexOne}>
               <Text style={s.cardEyebrow}>Ringkasan event</Text>
@@ -323,10 +297,10 @@ export function AdminDashboardScreen() {
           </View>
 
           <View style={s.donutCenterWrap}>
-            <View style={s.donutRingWrap}>
+            <View style={[s.donutRingWrap, { width: donutSize, height: donutSize }]}>
               <Svg
-                width={172}
-                height={172}
+                width={donutSize}
+                height={donutSize}
                 viewBox="0 0 172 172"
                 accessibilityLabel={`${data.openEvents} event buka, ${data.closedEvents} event tutup`}
               >
@@ -407,7 +381,10 @@ export function AdminDashboardScreen() {
                 tone: 'slate' as const,
               };
               return (
-                <View key={String(order.id)} style={[s.recentRow, idx > 0 && s.recentRowDivider]}>
+                <View
+                  key={String(order.id)}
+                  style={[s.recentRow, compactRows && s.recentRowWrap, idx > 0 && s.recentRowDivider]}
+                >
                   <View style={s.recentAvatar}>
                     <AdminIcon name="users" size={16} color={C.primaryHighlight} />
                   </View>
@@ -431,9 +408,78 @@ export function AdminDashboardScreen() {
           <View style={s.emptyRecent}>
             <AdminIcon name="clock" size={24} color={C.mutedLight} />
             <Text style={s.emptyRecentText}>Belum ada pesanan</Text>
+            <AdminButton label="Muat ulang" icon="refreshCw" variant="secondary" onPress={onRefresh} />
           </View>
         )}
       </AdminCard>
+    </>
+  );
+}
+
+export function AdminDashboardScreen() {
+  const { user } = useAdminAuth();
+  const dashboard = useAdminResource(fetchAdminDashboard);
+
+  const firstName = user?.name?.split(' ')[0] || 'Admin';
+  const headerActions = (
+    <>
+      <AdminButton
+        label="Muat ulang"
+        icon="refreshCw"
+        variant="secondary"
+        loading={dashboard.fetching}
+        onPress={() => void dashboard.refresh()}
+      />
+      <AdminButton
+        label="Lihat pesanan"
+        iconRight="arrowUpRight"
+        variant="gradient"
+        onPress={() => router.push('/admin/orders' as never)}
+      />
+    </>
+  );
+
+  if (dashboard.loading && !dashboard.data) {
+    return (
+      <PageFrame
+        eyebrow="Overview"
+        title="Ringkasan bisnis"
+        subtitle={`Selamat datang kembali, ${firstName}.`}
+        actions={headerActions}
+        maxWidth={1160}
+      >
+        <LoadingState label="Memuat dashboard..." />
+      </PageFrame>
+    );
+  }
+
+  if (dashboard.error && !dashboard.data) {
+    return (
+      <PageFrame
+        eyebrow="Overview"
+        title="Ringkasan bisnis"
+        subtitle={`Selamat datang kembali, ${firstName}.`}
+        actions={headerActions}
+        maxWidth={1160}
+      >
+        <ErrorState message={dashboard.error} onRetry={() => void dashboard.refresh()} />
+      </PageFrame>
+    );
+  }
+
+  return (
+    <PageFrame
+      eyebrow="Overview"
+      title="Ringkasan bisnis"
+      subtitle={`Selamat datang kembali, ${firstName}.`}
+      actions={headerActions}
+      maxWidth={1160}
+    >
+      <DashboardBody
+        data={dashboard.data as AdminDashboard}
+        error={dashboard.error}
+        onRefresh={() => void dashboard.refresh()}
+      />
     </PageFrame>
   );
 }
@@ -444,10 +490,11 @@ const s = StyleSheet.create({
   analyticsRow: { gap: 14 },
   analyticsRowDesktop: { flexDirection: 'row', alignItems: 'stretch' },
   chartCard: { gap: 14 },
-  chartCardDesktop: { flex: 1.65 },
+  chartCardDesktop: { flex: 1.65, minWidth: 0 },
   donutCard: { gap: 14 },
-  donutCardDesktop: { flex: 1, minWidth: 300 },
+  donutCardDesktop: { flex: 1, minWidth: 280 },
   chartHead: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12 },
+  chartHeadStacked: { flexDirection: 'column', alignItems: 'stretch' },
   cardEyebrow: {
     color: C.primaryHighlight,
     fontSize: 10,
@@ -466,7 +513,7 @@ const s = StyleSheet.create({
     gap: 2,
   },
   modeBtn: {
-    minHeight: 36,
+    minHeight: 40,
     justifyContent: 'center',
     borderRadius: Radii.xs,
     paddingHorizontal: 12,
@@ -498,6 +545,7 @@ const s = StyleSheet.create({
   },
   inspectBanner: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 6,
     alignSelf: 'flex-start',
@@ -535,8 +583,6 @@ const s = StyleSheet.create({
     paddingVertical: 14,
   },
   donutRingWrap: {
-    width: 172,
-    height: 172,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -581,6 +627,7 @@ const s = StyleSheet.create({
   linkBtnText: { color: C.primaryHighlight, fontSize: 12, fontWeight: '700' },
   recentList: { gap: 0 },
   recentRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
+  recentRowWrap: { flexWrap: 'wrap' },
   recentRowDivider: { borderTopWidth: 1, borderTopColor: C.borderDivider },
   recentAvatar: {
     width: 38,
@@ -595,12 +642,12 @@ const s = StyleSheet.create({
   recentRight: { alignItems: 'flex-end', gap: 4, flexShrink: 0 },
   recentPrice: { color: C.primaryHighlight, fontSize: 12, fontWeight: '800' },
   emptyRecent: {
-    height: 110,
+    paddingVertical: 24,
     borderRadius: Radii.md,
     backgroundColor: C.surfaceSubtle,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
+    gap: 10,
   },
   emptyRecentText: { color: C.muted, fontSize: 12, fontWeight: '600' },
 });

@@ -8,7 +8,6 @@ import {
   submitOfflineArtistRequest,
   uploadAdminForm,
 } from '@/components/mobile/adminApi';
-import { useResponsiveLayout } from '@/components/mobile/useResponsiveLayout';
 import {
   AdminButton,
   AdminCard,
@@ -23,6 +22,8 @@ import {
   PageFrame,
   SearchField,
   Text,
+  gridItemWidth,
+  useAdminContentWidth,
   useAdminResource,
 } from '@/components/ui/AdminPrimitives';
 import { AdminTheme, Radii } from '@/theme/designSystem';
@@ -30,10 +31,79 @@ import { AdminTheme, Radii } from '@/theme/designSystem';
 const C = AdminTheme.colors;
 const EMPTY_ARTISTS: Artist[] = [];
 
+function ArtistsGrid({
+  filtered,
+  isStaff,
+  busy,
+  onEdit,
+  onDelete,
+}: {
+  filtered: Artist[];
+  isStaff: boolean;
+  busy: boolean;
+  onEdit: (artist: Artist) => void;
+  onDelete: (artist: Artist) => void;
+}) {
+  const contentWidth = useAdminContentWidth(1160);
+  const cardCols = contentWidth >= 900 ? 3 : contentWidth >= 560 ? 2 : 1;
+  const cardWidth = gridItemWidth(contentWidth, cardCols, 12);
+
+  return (
+    <View style={s.grid}>
+      {filtered.map((artist) => {
+        const photoUri = mediaUrl(artist.photo);
+        return (
+          <AdminCard key={String(artist.id)} style={[s.artistCard, { width: cardWidth }]}>
+            <View style={s.artistTop}>
+              {photoUri ? (
+                <Image source={{ uri: photoUri }} style={s.artistPhoto} resizeMode="cover" />
+              ) : (
+                <View style={s.avatarFallback}>
+                  <Text style={s.avatarInitial}>
+                    {artist.name.trim().charAt(0).toUpperCase() || 'T'}
+                  </Text>
+                </View>
+              )}
+              <View style={s.flexOne}>
+                <Text numberOfLines={1} style={s.artistName}>
+                  {artist.name}
+                </Text>
+                <Text numberOfLines={1} style={s.artistGenre}>
+                  {artist.genre || 'Genre belum diatur'}
+                </Text>
+                <Text numberOfLines={2} style={s.artistDesc}>
+                  {artist.description || 'Belum ada deskripsi.'}
+                </Text>
+              </View>
+            </View>
+
+            {!isStaff ? (
+              <View style={s.cardFooter}>
+                <AdminButton
+                  label="Edit"
+                  icon="pencil"
+                  variant="ghost"
+                  onPress={() => onEdit(artist)}
+                />
+                <AdminButton
+                  label="Hapus"
+                  icon="trash"
+                  variant="danger"
+                  disabled={busy}
+                  onPress={() => onDelete(artist)}
+                />
+              </View>
+            ) : null}
+          </AdminCard>
+        );
+      })}
+    </View>
+  );
+}
+
 export function AdminArtistsScreen({ isStaff }: { isStaff: boolean }) {
   const resource = useAdminResource(fetchAdminArtists);
   const artists = resource.data || EMPTY_ARTISTS;
-  const { isDesktop, isTablet, getCardWidth, innerWidth } = useResponsiveLayout();
 
   const [search, setSearch] = useState('');
   const [formOpen, setFormOpen] = useState(false);
@@ -133,9 +203,6 @@ export function AdminArtistsScreen({ isStaff }: { isStaff: boolean }) {
     }
   };
 
-  const cardCols = isDesktop ? 3 : isTablet ? 2 : 1;
-  const cardWidth = getCardWidth(cardCols, 12, Math.min(innerWidth, 1160));
-
   const headerActions = (
     <>
       <AdminButton
@@ -222,55 +289,13 @@ export function AdminArtistsScreen({ isStaff }: { isStaff: boolean }) {
           }
         />
       ) : (
-        <View style={s.grid}>
-          {filtered.map((artist) => {
-            const photoUri = mediaUrl(artist.photo);
-            return (
-              <AdminCard key={String(artist.id)} style={[s.artistCard, { width: cardWidth }]}>
-                <View style={s.artistTop}>
-                  {photoUri ? (
-                    <Image source={{ uri: photoUri }} style={s.artistPhoto} resizeMode="cover" />
-                  ) : (
-                    <View style={s.avatarFallback}>
-                      <Text style={s.avatarInitial}>
-                        {artist.name.trim().charAt(0).toUpperCase() || 'T'}
-                      </Text>
-                    </View>
-                  )}
-                  <View style={s.flexOne}>
-                    <Text numberOfLines={1} style={s.artistName}>
-                      {artist.name}
-                    </Text>
-                    <Text numberOfLines={1} style={s.artistGenre}>
-                      {artist.genre || 'Genre belum diatur'}
-                    </Text>
-                    <Text numberOfLines={2} style={s.artistDesc}>
-                      {artist.description || 'Belum ada deskripsi.'}
-                    </Text>
-                  </View>
-                </View>
-
-                {!isStaff ? (
-                  <View style={s.cardFooter}>
-                    <AdminButton
-                      label="Edit"
-                      icon="pencil"
-                      variant="ghost"
-                      onPress={() => openForm(artist)}
-                    />
-                    <AdminButton
-                      label="Hapus"
-                      icon="trash"
-                      variant="danger"
-                      disabled={busy}
-                      onPress={() => setDeleteTarget(artist)}
-                    />
-                  </View>
-                ) : null}
-              </AdminCard>
-            );
-          })}
-        </View>
+        <ArtistsGrid
+          filtered={filtered}
+          isStaff={isStaff}
+          busy={busy}
+          onEdit={(artist) => openForm(artist)}
+          onDelete={(artist) => setDeleteTarget(artist)}
+        />
       )}
 
       <FormSheet

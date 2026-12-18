@@ -72,7 +72,7 @@ export function useAdminAuth() {
 export function AdminLayout() {
   const [fontsLoaded] = useFonts(ADMIN_FONTS);
   const path = usePathname();
-  const { width, topInset, bottomInset, gutter, isDesktop } = useResponsiveLayout();
+  const { width, topInset, bottomInset, gutter, isNarrow, isDesktop } = useResponsiveLayout();
   const { restored, authenticated, user, isAdmin } = useAdminAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
@@ -80,8 +80,9 @@ export function AdminLayout() {
   const [logoutError, setLogoutError] = useState('');
 
   const role = user?.role || 'admin';
-  const section = path.split('/')[2] || 'dashboard';
-  const hasAccess = role !== 'staff' || STAFF_SECTIONS.includes(section as AdminSection);
+  const rawSection = path.split('/')[2] || 'dashboard';
+  const section = rawSection === 'catalog' ? 'artists' : rawSection;
+  const hasAccess = role !== 'staff' || STAFF_SECTIONS.includes(rawSection);
   const currentItem = NAV_GROUPS.flatMap((group) => group.items).find((item) => item.section === section);
   const currentLabel =
     section === 'profile'
@@ -223,7 +224,7 @@ export function AdminLayout() {
       <View style={[s.sidebarFooter, { paddingBottom: Math.max(bottomInset, 12) }]}>
         <Pressable
           accessibilityRole="link"
-          accessibilityLabel={`Buka profil admin ${user?.name || ''}`}
+          accessibilityLabel={`Buka profil ${role === 'staff' ? 'petugas' : 'admin'} ${user?.name || ''}`}
           accessibilityState={{ selected: section === 'profile' }}
           onPress={() => navigateTo('/admin/profile')}
           style={[
@@ -293,7 +294,7 @@ export function AdminLayout() {
             <View style={s.brandLockup}>
               <Image
                 source={require('@/assets/images/tixora-logo.png')}
-                style={s.topBarLogo}
+                style={[s.topBarLogo, isNarrow && s.topBarLogoNarrow]}
                 resizeMode="contain"
               />
               <Text numberOfLines={1} style={s.topBarTitle}>
@@ -387,7 +388,8 @@ const s = StyleSheet.create({
   },
   menuBtnText: { color: C.primaryDark, fontSize: 12, fontWeight: '700' },
   brandLockup: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  topBarLogo: { width: 58, height: 28 },
+  topBarLogo: { width: 56, height: 28 },
+  topBarLogoNarrow: { width: 42, height: 22 },
   topBarTitle: { flexShrink: 1, color: C.ink, fontSize: 13, fontWeight: '800' },
   rolePill: {
     borderRadius: Radii.pill,

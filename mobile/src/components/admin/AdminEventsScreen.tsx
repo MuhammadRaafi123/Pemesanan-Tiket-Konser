@@ -15,7 +15,6 @@ import {
   type AdminSetlistItem,
   type VenueSuggestion,
 } from '@/components/mobile/adminApi';
-import { useResponsiveLayout } from '@/components/mobile/useResponsiveLayout';
 import {
   AdminButton,
   AdminCard,
@@ -36,6 +35,8 @@ import {
   StatCard,
   StatusBadge,
   Text,
+  gridItemWidth,
+  useAdminContentWidth,
   useAdminResource,
 } from '@/components/ui/AdminPrimitives';
 import { AdminIcon } from '@/components/ui/AppIcons';
@@ -68,6 +69,182 @@ function timeRange(start?: string | null, end?: string | null) {
   return [start?.slice(0, 5), end?.slice(0, 5)].filter(Boolean).join('–');
 }
 
+function EventsListSection({
+  events,
+  filtered,
+  artistsCount,
+  isStaff,
+  busy,
+  hasError,
+  errorText,
+  onRetry,
+  onOpenForm,
+  onDelete,
+}: {
+  events: AdminEvent[];
+  filtered: AdminEvent[];
+  artistsCount: number;
+  isStaff: boolean;
+  busy: boolean;
+  hasError: boolean;
+  errorText: string;
+  onRetry: () => void;
+  onOpenForm: (event?: AdminEvent) => void;
+  onDelete: (event: AdminEvent) => void;
+}) {
+  const contentWidth = useAdminContentWidth(1160);
+  const openCount = events.filter((event) => event.status === 'open').length;
+  const closedCount = events.length - openCount;
+  const statCols = contentWidth < 540 ? 1 : 3;
+  const statWidth = gridItemWidth(contentWidth, statCols, 12);
+  const cardCols = contentWidth >= 760 ? 2 : 1;
+  const cardWidth = gridItemWidth(contentWidth, cardCols, 12);
+
+  return (
+    <>
+      <View style={s.statGrid}>
+        <StatCard label="Total event" value={events.length} icon="calendarDays" tone="indigo" width={statWidth} />
+        <StatCard label="Penjualan buka" value={openCount} icon="ticket" tone="blue" width={statWidth} />
+        <StatCard label="Penjualan tutup" value={closedCount} icon="music" tone="violet" width={statWidth} />
+      </View>
+
+      {hasError ? (
+        <ErrorState message={errorText} onRetry={onRetry} />
+      ) : filtered.length === 0 ? (
+        <EmptyState
+          icon="music"
+          title={events.length ? 'Event tidak ditemukan' : 'Belum ada event'}
+          description={
+            events.length
+              ? 'Ubah kata kunci pencarian atau filter status untuk melihat event.'
+              : 'Tambahkan event pertama untuk mulai mengelola jadwal konser.'
+          }
+          action={
+            events.length === 0 && artistsCount > 0 ? (
+              <AdminButton
+                label={isStaff ? 'Ajukan event' : 'Tambah event'}
+                icon="plus"
+                variant="gradient"
+                onPress={() => onOpenForm()}
+              />
+            ) : undefined
+          }
+        />
+      ) : (
+        <View style={s.eventGrid}>
+          {filtered.map((event) => {
+            const lineup = [...(event.performances || [])].sort((a, b) => a.sort_order - b.sort_order);
+            const posterUri = mediaUrl(event.poster);
+            const remainingTotal =
+              event.ticket_categories?.reduce((sum, ticket) => sum + Number(ticket.remaining || 0), 0) || 0;
+
+            return (
+              <AdminCard key={String(event.id)} style={[s.eventCard, { width: cardWidth }]}>
+                <View style={s.eventHead}>
+                  {posterUri ? (
+                    <Image source={{ uri: posterUri }} resizeMode="cover" style={s.posterThumb} />
+                  ) : (
+                    <View style={s.posterPlaceholder}>
+                      <AdminIcon name="music" size={20} color={C.primaryHighlight} />
+                    </View>
+                  )}
+
+                  <View style={s.flexOne}>
+                    <View style={s.eventTitleRow}>
+                      <Text numberOfLines={2} style={s.eventTitle}>
+                        {event.title}
+                      </Text>
+                      <StatusBadge
+                        label={event.status === 'open' ? 'Penjualan buka' : 'Penjualan tutup'}
+                        tone={event.status === 'open' ? 'emerald' : 'slate'}
+                      />
+                    </View>
+
+                    <Text numberOfLines={2} style={s.lineupSummary}>
+                      {lineup.length
+                        ? lineup
+                            .map(
+                              (item) =>
+                                `${item.artist?.name || 'Artis'}${
+                                  timeRange(item.start_time, item.end_time)
+                                    ? ` · ${timeRange(item.start_time, item.end_time)}`
+                                    : ''
+                                }`,
+                            )
+                            .join(' · ')
+                        : event.artists?.name || 'Lineup belum diisi'}
+                    </Text>
+
+                    {event.genre ? (
+                      <Text numberOfLines={1} style={s.genreSummary}>
+                        {event.genre}
+                      </Text>
+                    ) : null}
+                  </View>
+                </View>
+
+                <View style={s.metaRow}>
+                  <AdminIcon name="mapPin" size={14} color={C.primaryHighlight} />
+                  <Text numberOfLines={1} style={s.metaText}>
+                    {event.location}
+                  </Text>
+                </View>
+                <View style={s.metaRow}>
+                  <AdminIcon name="calendarDays" size={14} color={C.muted} />
+                  <Text style={s.metaText}>{formatAdminDate(event.event_date, true)}</Text>
+                </View>
+
+                <View style={s.factsRow}>
+                  <View style={s.factPill}>
+                    <Text style={s.factText}>{event.ticket_categories?.length || 0} kategori</Text>
+                  </View>
+                  <View style={s.factPill}>
+                    <Text style={s.factText}>{remainingTotal} tiket tersisa</Text>
+                  </View>
+                  <View style={s.factPill}>
+                    <Text style={s.factText}>{event.setlist?.length || 0} lagu</Text>
+                  </View>
+                </View>
+
+                <View style={s.setlistBox}>
+                  <Text style={s.setlistLabel}>
+                    {event.setlist?.length ? `Setlist · ${event.setlist.length} lagu` : 'Setlist belum diisi'}
+                  </Text>
+                  <Text numberOfLines={2} style={s.setlistPreview}>
+                    {event.setlist?.length
+                      ? `${event.setlist.slice(0, 3).map(setlistTitle).join(', ')}${
+                          event.setlist.length > 3 ? `, +${event.setlist.length - 3} lagu lainnya` : ''
+                        }`
+                      : 'Belum ada setlist'}
+                  </Text>
+                </View>
+
+                {!isStaff ? (
+                  <View style={s.cardFooter}>
+                    <AdminButton
+                      label="Edit event"
+                      icon="pencil"
+                      variant="ghost"
+                      onPress={() => onOpenForm(event)}
+                    />
+                    <AdminButton
+                      label="Hapus"
+                      icon="trash"
+                      variant="danger"
+                      disabled={busy}
+                      onPress={() => onDelete(event)}
+                    />
+                  </View>
+                ) : null}
+              </AdminCard>
+            );
+          })}
+        </View>
+      )}
+    </>
+  );
+}
+
 export function AdminEventsScreen({ isStaff }: { isStaff: boolean }) {
   const eventsResource = useAdminResource(fetchAdminEvents);
   const artistsResource = useAdminResource(fetchAdminArtists);
@@ -76,8 +253,6 @@ export function AdminEventsScreen({ isStaff }: { isStaff: boolean }) {
   const events = eventsResource.data || EMPTY_EVENTS;
   const artists = artistsResource.data || EMPTY_ARTISTS;
   const locations = locationsResource.data || EMPTY_LOCATIONS;
-
-  const { isNarrow, isDesktop, getCardWidth, innerWidth } = useResponsiveLayout();
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'open' | 'closed'>('all');
@@ -356,13 +531,6 @@ export function AdminEventsScreen({ isStaff }: { isStaff: boolean }) {
     void Promise.all([eventsResource.refresh(), artistsResource.refresh()]);
   };
 
-  const openCount = events.filter((event) => event.status === 'open').length;
-  const closedCount = events.length - openCount;
-  const statCols = isNarrow ? 1 : 3;
-  const statWidth = getCardWidth(statCols, 12, Math.min(innerWidth, 1160));
-  const cardCols = isDesktop ? 2 : 1;
-  const cardWidth = getCardWidth(cardCols, 12, Math.min(innerWidth, 1160));
-
   const headerActions = (
     <>
       <AdminButton
@@ -430,12 +598,6 @@ export function AdminEventsScreen({ isStaff }: { isStaff: boolean }) {
       <NoticeBanner message={notice} tone="success" />
       <NoticeBanner message={problem || eventsResource.error || artistsResource.error} tone="error" />
 
-      <View style={s.statGrid}>
-        <StatCard label="Total event" value={events.length} icon="calendarDays" tone="indigo" width={statWidth} />
-        <StatCard label="Penjualan buka" value={openCount} icon="ticket" tone="blue" width={statWidth} />
-        <StatCard label="Penjualan tutup" value={closedCount} icon="music" tone="violet" width={statWidth} />
-      </View>
-
       <AdminCard style={s.filterBar}>
         <SearchField
           value={search}
@@ -453,139 +615,18 @@ export function AdminEventsScreen({ isStaff }: { isStaff: boolean }) {
         />
       </AdminCard>
 
-      {eventsResource.error && !eventsResource.data ? (
-        <ErrorState message={eventsResource.error} onRetry={refresh} />
-      ) : filtered.length === 0 ? (
-        <EmptyState
-          icon="music"
-          title={events.length ? 'Event tidak ditemukan' : 'Belum ada event'}
-          description={
-            events.length
-              ? 'Ubah kata kunci pencarian atau filter status untuk melihat event.'
-              : 'Tambahkan event pertama untuk mulai mengelola jadwal konser.'
-          }
-          action={
-            events.length === 0 && artists.length > 0 ? (
-              <AdminButton
-                label={isStaff ? 'Ajukan event' : 'Tambah event'}
-                icon="plus"
-                variant="gradient"
-                onPress={() => openForm()}
-              />
-            ) : undefined
-          }
-        />
-      ) : (
-        <View style={s.eventGrid}>
-          {filtered.map((event) => {
-            const lineup = [...(event.performances || [])].sort((a, b) => a.sort_order - b.sort_order);
-            const posterUri = mediaUrl(event.poster);
-            const remainingTotal =
-              event.ticket_categories?.reduce((sum, ticket) => sum + Number(ticket.remaining || 0), 0) || 0;
-
-            return (
-              <AdminCard key={String(event.id)} style={[s.eventCard, { width: cardWidth }]}>
-                <View style={s.eventHead}>
-                  {posterUri ? (
-                    <Image source={{ uri: posterUri }} resizeMode="cover" style={s.posterThumb} />
-                  ) : (
-                    <View style={s.posterPlaceholder}>
-                      <AdminIcon name="music" size={20} color={C.primaryHighlight} />
-                    </View>
-                  )}
-
-                  <View style={s.flexOne}>
-                    <View style={s.eventTitleRow}>
-                      <Text numberOfLines={2} style={s.eventTitle}>
-                        {event.title}
-                      </Text>
-                      <StatusBadge
-                        label={event.status === 'open' ? 'Penjualan buka' : 'Penjualan tutup'}
-                        tone={event.status === 'open' ? 'emerald' : 'slate'}
-                      />
-                    </View>
-
-                    <Text numberOfLines={2} style={s.lineupSummary}>
-                      {lineup.length
-                        ? lineup
-                            .map(
-                              (item) =>
-                                `${item.artist?.name || 'Artis'}${
-                                  timeRange(item.start_time, item.end_time)
-                                    ? ` · ${timeRange(item.start_time, item.end_time)}`
-                                    : ''
-                                }`,
-                            )
-                            .join(' · ')
-                        : event.artists?.name || 'Lineup belum diisi'}
-                    </Text>
-
-                    {event.genre ? (
-                      <Text numberOfLines={1} style={s.genreSummary}>
-                        {event.genre}
-                      </Text>
-                    ) : null}
-                  </View>
-                </View>
-
-                <View style={s.metaRow}>
-                  <AdminIcon name="mapPin" size={14} color={C.primaryHighlight} />
-                  <Text numberOfLines={1} style={s.metaText}>
-                    {event.location}
-                  </Text>
-                </View>
-                <View style={s.metaRow}>
-                  <AdminIcon name="calendarDays" size={14} color={C.muted} />
-                  <Text style={s.metaText}>{formatAdminDate(event.event_date, true)}</Text>
-                </View>
-
-                <View style={s.factsRow}>
-                  <View style={s.factPill}>
-                    <Text style={s.factText}>{event.ticket_categories?.length || 0} kategori</Text>
-                  </View>
-                  <View style={s.factPill}>
-                    <Text style={s.factText}>{remainingTotal} tiket tersisa</Text>
-                  </View>
-                  <View style={s.factPill}>
-                    <Text style={s.factText}>{event.setlist?.length || 0} lagu</Text>
-                  </View>
-                </View>
-
-                <View style={s.setlistBox}>
-                  <Text style={s.setlistLabel}>
-                    {event.setlist?.length ? `Setlist · ${event.setlist.length} lagu` : 'Setlist belum diisi'}
-                  </Text>
-                  <Text numberOfLines={2} style={s.setlistPreview}>
-                    {event.setlist?.length
-                      ? `${event.setlist.slice(0, 3).map(setlistTitle).join(', ')}${
-                          event.setlist.length > 3 ? `, +${event.setlist.length - 3} lagu lainnya` : ''
-                        }`
-                      : 'Belum ada setlist'}
-                  </Text>
-                </View>
-
-                {!isStaff ? (
-                  <View style={s.cardFooter}>
-                    <AdminButton
-                      label="Edit event"
-                      icon="pencil"
-                      variant="ghost"
-                      onPress={() => openForm(event)}
-                    />
-                    <AdminButton
-                      label="Hapus"
-                      icon="trash"
-                      variant="danger"
-                      disabled={busy}
-                      onPress={() => setDeleteTarget(event)}
-                    />
-                  </View>
-                ) : null}
-              </AdminCard>
-            );
-          })}
-        </View>
-      )}
+      <EventsListSection
+        events={events}
+        filtered={filtered}
+        artistsCount={artists.length}
+        isStaff={isStaff}
+        busy={busy}
+        hasError={Boolean(eventsResource.error && !eventsResource.data)}
+        errorText={eventsResource.error}
+        onRetry={refresh}
+        onOpenForm={openForm}
+        onDelete={(event) => setDeleteTarget(event)}
+      />
 
       <FormSheet
         visible={formOpen}
@@ -972,11 +1013,12 @@ const s = StyleSheet.create({
   },
   eventTitleRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'flex-start',
     justifyContent: 'space-between',
     gap: 8,
   },
-  eventTitle: { flex: 1, color: C.ink, fontSize: 15, fontWeight: '800', lineHeight: 20 },
+  eventTitle: { flexGrow: 1, flexShrink: 1, minWidth: 140, color: C.ink, fontSize: 15, fontWeight: '800', lineHeight: 20 },
   lineupSummary: { marginTop: 4, color: C.bodySecondary, fontSize: 12, lineHeight: 17 },
   genreSummary: { marginTop: 3, color: C.primaryHighlight, fontSize: 11, fontWeight: '700' },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
@@ -1037,7 +1079,7 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  twoFields: { flexDirection: 'row', gap: 10 },
+  twoFields: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   suggestionToggle: {
     minHeight: 40,
     flexDirection: 'row',

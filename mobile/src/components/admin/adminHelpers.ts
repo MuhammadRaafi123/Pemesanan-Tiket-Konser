@@ -13,7 +13,15 @@ export type AdminSection =
   | 'profile';
 
 export const ADMIN_ROLES: AdminRole[] = ['staff', 'admin', 'super_admin'];
-export const STAFF_SECTIONS: AdminSection[] = ['dashboard', 'artists', 'events', 'orders', 'scan', 'profile'];
+export const STAFF_SECTIONS: string[] = [
+  'dashboard',
+  'artists',
+  'catalog',
+  'events',
+  'orders',
+  'scan',
+  'profile',
+];
 
 export const ROLE_LABEL: Record<string, string> = {
   customer: 'Pelanggan',

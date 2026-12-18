@@ -8,7 +8,6 @@ import {
   verifyAdminPayment,
   type AdminOrder,
 } from '@/components/mobile/adminApi';
-import { useResponsiveLayout } from '@/components/mobile/useResponsiveLayout';
 import {
   AdminButton,
   AdminCard,
@@ -24,6 +23,8 @@ import {
   StatCard,
   StatusBadge,
   Text,
+  gridItemWidth,
+  useAdminContentWidth,
   useAdminResource,
 } from '@/components/ui/AdminPrimitives';
 import { AdminIcon } from '@/components/ui/AppIcons';
@@ -33,10 +34,35 @@ import { ORDER_STATUS_META, formatAdminDate } from './adminHelpers';
 const C = AdminTheme.colors;
 const EMPTY_ORDERS: AdminOrder[] = [];
 
+function OrdersStatGrid({
+  all,
+  pending,
+  paid,
+  revenue,
+}: {
+  all: number;
+  pending: number;
+  paid: number;
+  revenue: string;
+}) {
+  const contentWidth = useAdminContentWidth(1160);
+  const statCols = contentWidth >= 820 ? 4 : contentWidth < 330 ? 1 : 2;
+  const statWidth = gridItemWidth(contentWidth, statCols, 12);
+  const compactStats = statCols === 2 && contentWidth < 480;
+
+  return (
+    <View style={s.statGrid}>
+      <StatCard label="Total pesanan" value={all} icon="shoppingBag" tone="indigo" width={statWidth} compact={compactStats} />
+      <StatCard label="Menunggu pembayaran" value={pending} icon="clock" tone="purple" width={statWidth} compact={compactStats} />
+      <StatCard label="Pesanan dibayar" value={paid} icon="checkCircle" tone="violet" width={statWidth} compact={compactStats} />
+      <StatCard label="Pendapatan terbayar" value={revenue} icon="circleDollarSign" tone="blue" width={statWidth} compact={compactStats} />
+    </View>
+  );
+}
+
 export function AdminOrdersScreen({ role }: { role: string }) {
   const resource = useAdminResource(fetchAdminOrders);
   const orders = resource.data || EMPTY_ORDERS;
-  const { isNarrow, isDesktop, getCardWidth, innerWidth } = useResponsiveLayout();
 
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'all' | AdminOrder['status']>('all');
@@ -132,9 +158,6 @@ export function AdminOrdersScreen({ role }: { role: string }) {
     if (url) await openBrowserAsync(url);
   };
 
-  const statCols = isDesktop ? 4 : isNarrow ? 1 : 2;
-  const statWidth = getCardWidth(statCols, 12, Math.min(innerWidth, 1160));
-
   const headerActions = (
     <AdminButton
       label="Muat ulang"
@@ -169,18 +192,12 @@ export function AdminOrdersScreen({ role }: { role: string }) {
       <NoticeBanner message={notice} tone="success" />
       <NoticeBanner message={problem || resource.error} tone="error" />
 
-      <View style={s.statGrid}>
-        <StatCard label="Total pesanan" value={counts.all} icon="shoppingBag" tone="indigo" width={statWidth} />
-        <StatCard label="Menunggu pembayaran" value={counts.pending} icon="clock" tone="purple" width={statWidth} />
-        <StatCard label="Pesanan dibayar" value={counts.paid} icon="checkCircle" tone="violet" width={statWidth} />
-        <StatCard
-          label="Pendapatan terbayar"
-          value={rupiah(revenue)}
-          icon="circleDollarSign"
-          tone="blue"
-          width={statWidth}
-        />
-      </View>
+      <OrdersStatGrid
+        all={counts.all}
+        pending={counts.pending}
+        paid={counts.paid}
+        revenue={rupiah(revenue)}
+      />
 
       <AdminCard style={s.filterBar}>
         <SearchField
@@ -319,8 +336,13 @@ export function AdminOrdersScreen({ role }: { role: string }) {
                       }}
                     />
                   </View>
-                ) : role === 'staff' ? (
-                  <Text style={s.staffNote}>Aksi verifikasi pembayaran hanya tersedia untuk admin.</Text>
+                ) : role === 'staff' &&
+                  order.status === 'pending' &&
+                  payment?.status === 'pending' &&
+                  payment.payment_method !== 'midtrans_snap' ? (
+                  <Text style={s.staffNote}>
+                    Menunggu verifikasi pembayaran manual oleh admin.
+                  </Text>
                 ) : payment?.payment_method === 'midtrans_snap' && order.status === 'pending' ? (
                   <Text style={s.staffNote}>
                     Status Midtrans diperbarui otomatis oleh notifikasi pembayaran.

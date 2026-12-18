@@ -13,7 +13,6 @@ const publicTabs = [
 
 const customerTabs = [
   ...publicTabs,
-  { label: 'Akun', href: '/account', icon: 'account' },
   { label: 'Tiket', href: '/tickets', icon: 'ticket' },
   { label: 'Pesanan', href: '/orders', icon: 'orders' },
 ] as const;
@@ -66,7 +65,6 @@ function TabIcon({ name, color }: { name: TabIconName; color: string }) {
     home: 'M3 10.5 12 3l9 7.5 M5 9.5V21h14V9.5 M9 21v-7h6v7',
     event: 'M4 5h16v16H4z M8 3v4 M16 3v4 M4 10h16 M8 14h2 M14 14h2 M8 18h2',
     artist: 'M20 21a8 8 0 0 0-16 0 M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8',
-    account: 'M20 21a8 8 0 0 0-16 0 M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8',
     ticket: 'M2 9a3 3 0 0 1 0 6v5h20v-5a3 3 0 0 1 0-6V4H2z M13 4v2 M13 10v2 M13 16v2',
     orders: 'M5 3h14v18H5z M8 8h8 M8 12h8 M8 16h5',
   };
@@ -89,7 +87,7 @@ export default function TabsLayout() {
 
   useEffect(() => {
     if (!authRestored) return;
-    const isCustomerRoute = activePath === '/orders' || activePath.startsWith('/orders/') || activePath === '/tickets' || activePath.startsWith('/tickets/');
+    const isCustomerRoute = activePath === '/orders' || activePath.startsWith('/orders/') || activePath === '/tickets' || activePath.startsWith('/tickets/') || activePath === '/profile';
     if (isCustomerRoute && !isCustomer) {
       router.replace(authenticated ? '/account' as never : '/login' as never);
     }

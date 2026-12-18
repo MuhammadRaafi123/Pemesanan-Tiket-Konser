@@ -16,7 +16,7 @@ const OPEN_DURATION = 800;
 
 export function SplashScreen({
   duration = 3000,
-  showOnce = true,
+  showOnce = false,
   className,
   onComplete,
 }: SplashScreenProps) {

@@ -453,7 +453,7 @@ export function AdminDashboardScreen() {
     );
   }
 
-  if (dashboard.error && !dashboard.data) {
+  if (!dashboard.data) {
     return (
       <PageFrame
         eyebrow="Overview"
@@ -462,7 +462,10 @@ export function AdminDashboardScreen() {
         actions={headerActions}
         maxWidth={1160}
       >
-        <ErrorState message={dashboard.error} onRetry={() => void dashboard.refresh()} />
+        <ErrorState
+          message={dashboard.error || 'Data dashboard tidak tersedia.'}
+          onRetry={() => void dashboard.refresh()}
+        />
       </PageFrame>
     );
   }
@@ -476,7 +479,7 @@ export function AdminDashboardScreen() {
       maxWidth={1160}
     >
       <DashboardBody
-        data={dashboard.data as AdminDashboard}
+        data={dashboard.data}
         error={dashboard.error}
         onRefresh={() => void dashboard.refresh()}
       />

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Fraunces, Plus_Jakarta_Sans, Sora } from "next/font/google";
 
 import Providers from "./providers";
+import { SplashScreen } from "@/components/shared/SplashScreen";
 
 import "./globals.css";
 
@@ -60,7 +61,10 @@ export default function RootLayout({
       className={`${jakarta.variable} ${fraunces.variable} ${sora.variable}`}
     >
       <body>
-        <Providers>{children}</Providers>
+        <SplashScreen />
+        <Providers>
+          {children}
+        </Providers>
       </body>
     </html>
   );

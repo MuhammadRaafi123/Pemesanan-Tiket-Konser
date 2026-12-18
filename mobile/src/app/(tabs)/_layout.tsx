@@ -9,11 +9,11 @@ const publicTabs = [
   { label: 'Beranda', href: '/', icon: 'home' },
   { label: 'Event', href: '/explore', icon: 'event' },
   { label: 'Artis', href: '/artists', icon: 'artist' },
-  { label: 'Akun', href: '/account', icon: 'account' },
 ] as const;
 
 const customerTabs = [
   ...publicTabs,
+  { label: 'Akun', href: '/account', icon: 'account' },
   { label: 'Tiket', href: '/tickets', icon: 'ticket' },
   { label: 'Pesanan', href: '/orders', icon: 'orders' },
 ] as const;

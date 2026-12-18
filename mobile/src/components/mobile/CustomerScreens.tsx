@@ -74,6 +74,17 @@ export function CustomerCheckoutScreen() {
     }
   };
 
+  const retryCheckout = () => {
+    if (error.toLocaleLowerCase('id').includes('kursi') && items.length > 0) {
+      const item = items[0];
+      removeCartItem(item.ticketCategoryId);
+      if (router.canGoBack()) router.back();
+      else router.replace(`/events/${encodeURIComponent(String(item.eventId))}` as never);
+      return;
+    }
+    void placeOrder();
+  };
+
   if (!restored || !authenticated) return <Page title="Checkout"><LoadingState label="Memeriksa sesi akun..." /></Page>;
 
   return <Page title="Amankan tiketmu" subtitle="Pastikan kategori dan jumlah tiket sudah benar sebelum lanjut ke pembayaran.">
@@ -93,7 +104,7 @@ export function CustomerCheckoutScreen() {
       </View>)}
       <View style={styles.summary}><Text style={styles.eyebrow}>RINCIAN PEMBAYARAN</Text><View style={styles.rowBetween}><Text style={styles.muted}>Jumlah tiket</Text><Text style={styles.amount}>{totalQty} tiket</Text></View><View style={styles.rowBetween}><Text style={styles.totalLabel}>Total pembayaran</Text><Text style={styles.totalAmount}>{rupiah(total)}</Text></View><Text style={styles.summaryNote}>Pesanan ditahan selama 15 menit setelah dibuat.</Text><ActionButton title={submitting ? 'Memproses pesanan...' : 'Lanjut ke pembayaran'} disabled={submitting} onPress={() => void placeOrder()} /></View>
     </>}
-    {error ? <ErrorState message={error} retry={() => void placeOrder()} /> : null}
+    {error ? <ErrorState message={error} retry={retryCheckout} /> : null}
   </Page>;
 }
 

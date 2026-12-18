@@ -1,9 +1,9 @@
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Animated, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { Image } from 'expo-image';
 import { StatusBar } from 'expo-status-bar';
 import Svg, { Defs, G, LinearGradient, Path, Stop } from 'react-native-svg';
-import { router, useLocalSearchParams, usePathname } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams, usePathname } from 'expo-router';
 import { apiGet, dateLabel, fetchArtistById, fetchArtists, fetchEventById, fetchEvents, getAuthUser, isAuthRestored, isAuthenticated, mediaUrl, rupiah, setAuthSession, subscribeAuth, timeLabel, type Artist, type ConcertEvent } from './api';
 import { addCartItem, getCartItems } from './cart';
 import { useResponsiveLayout } from './useResponsiveLayout';
@@ -708,8 +708,43 @@ function ConcertDetail({ item, isEvent, loading }: { item: ConcertEvent | Artist
   const [activeTicketCategory, setActiveTicketCategory] = useState<string | null>(null);
   const [bookedSeats, setBookedSeats] = useState<string[] | null>(null);
   const [selectedSeats, setSelectedSeats] = useState<string[]>([]);
+  const selectedSeatsRef = useRef<string[]>([]);
   const [loadingSeats, setLoadingSeats] = useState(false);
   const [seatError, setSeatError] = useState('');
+  const eventId = item?.id;
+
+  const loadSeatAvailability = useCallback((categoryId: string) => {
+    let active = true;
+    setLoadingSeats(true);
+    apiGet<string[]>(`/events/${encodeURIComponent(String(eventId))}/seats?categoryId=${encodeURIComponent(categoryId)}`)
+      .then((result) => {
+        if (!active) return;
+        const refreshedBookedSeats = result || [];
+        const bookedSeatSet = new Set(refreshedBookedSeats);
+        const previousSelection = selectedSeatsRef.current;
+        const availableSelection = previousSelection.filter((seat) => !bookedSeatSet.has(seat));
+        setBookedSeats(refreshedBookedSeats);
+        if (availableSelection.length !== previousSelection.length) {
+          selectedSeatsRef.current = availableSelection;
+          setSelectedSeats(availableSelection);
+          setSeatError('Kursi yang dipilih sudah tidak tersedia. Pilih kursi lain.');
+        }
+      })
+      .catch((requestError) => {
+        if (!active) return;
+        setBookedSeats(null);
+        setSeatError(requestError instanceof Error ? requestError.message : 'Gagal memuat kursi. Coba lagi.');
+      })
+      .finally(() => {
+        if (active) setLoadingSeats(false);
+      });
+    return () => { active = false; };
+  }, [eventId]);
+
+  useFocusEffect(useCallback(() => {
+    if (!isEvent || !eventId || !activeTicketCategory) return undefined;
+    return loadSeatAvailability(activeTicketCategory);
+  }, [activeTicketCategory, eventId, isEvent, loadSeatAvailability]));
 
   if (loading) return <View style={[s.safeLight, { paddingTop: topInset, paddingBottom: bottomInset, paddingLeft: insets.left, paddingRight: insets.right }]}>
     <StatusBar style="dark" />
@@ -726,23 +761,21 @@ function ConcertDetail({ item, isEvent, loading }: { item: ConcertEvent | Artist
   const handleTicketAction = async (ticket: NonNullable<ConcertEvent['ticket_categories']>[number]) => {
     const categoryId = String(ticket.id);
     const qty = quantities[categoryId] || 1;
-    if (activeTicketCategory !== categoryId || bookedSeats === null) {
+    if (activeTicketCategory !== categoryId) {
       setActiveTicketCategory(categoryId);
       setBookedSeats(null);
+      selectedSeatsRef.current = [];
       setSelectedSeats([]);
       setSeatError('');
       setLoadingSeats(true);
-      try {
-        const result = await apiGet<string[]>(`/events/${encodeURIComponent(String(event.id))}/seats?categoryId=${encodeURIComponent(categoryId)}`);
-        setBookedSeats(result || []);
-      } catch (requestError) {
-        setSeatError(requestError instanceof Error ? requestError.message : 'Gagal memuat kursi. Coba lagi.');
-      } finally {
-        setLoadingSeats(false);
-      }
       return;
     }
     if (loadingSeats) return;
+    if (bookedSeats === null) {
+      setSeatError('');
+      loadSeatAvailability(categoryId);
+      return;
+    }
     if (selectedSeats.length !== qty) {
       setSeatError(`Pilih tepat ${qty} nomor kursi terlebih dahulu.`);
       return;
@@ -781,6 +814,7 @@ function ConcertDetail({ item, isEvent, loading }: { item: ConcertEvent | Artist
             const disabled = event.status !== 'open' || available < 1;
             const resetSelectionForActiveCategory = () => {
               if (activeTicketCategory === categoryId) {
+                selectedSeatsRef.current = [];
                 setSelectedSeats([]);
                 setSeatError('');
               }
@@ -808,7 +842,7 @@ function ConcertDetail({ item, isEvent, loading }: { item: ConcertEvent | Artist
                     const unavailable = unavailableSeats.includes(seat) || cartSeats.includes(seat);
                     const selected = selectedSeats.includes(seat);
                     const atLimit = selectedSeats.length >= qty;
-                    return <Pressable key={seat} accessibilityRole="button" accessibilityLabel={`Kursi ${seat}${unavailable ? ', tidak tersedia' : selected ? ', dipilih' : ''}`} accessibilityState={{ selected, disabled: unavailable || (!selected && atLimit) }} disabled={unavailable || (!selected && atLimit)} onPress={() => { setSelectedSeats((current) => selected ? current.filter((value) => value !== seat) : [...current, seat]); setSeatError(''); }} style={[s.seatChip, unavailable && s.seatChipUnavailable, selected && s.seatChipSelected, !selected && atLimit && s.seatChipDisabled]}><Text style={[s.seatChipText, unavailable && s.seatChipTextUnavailable, selected && s.seatChipTextSelected]}>{seat}</Text></Pressable>;
+                    return <Pressable key={seat} accessibilityRole="button" accessibilityLabel={`Kursi ${seat}${unavailable ? ', tidak tersedia' : selected ? ', dipilih' : ''}`} accessibilityState={{ selected, disabled: unavailable || (!selected && atLimit) }} disabled={unavailable || (!selected && atLimit)} onPress={() => { const next = selected ? selectedSeatsRef.current.filter((value) => value !== seat) : [...selectedSeatsRef.current, seat]; selectedSeatsRef.current = next; setSelectedSeats(next); setSeatError(''); }} style={[s.seatChip, unavailable && s.seatChipUnavailable, selected && s.seatChipSelected, !selected && atLimit && s.seatChipDisabled]}><Text style={[s.seatChipText, unavailable && s.seatChipTextUnavailable, selected && s.seatChipTextSelected]}>{seat}</Text></Pressable>;
                   })}
                 </View> : null}
                 {seatError ? <Text accessibilityRole="alert" style={s.seatPickerError}>{seatError}</Text> : null}

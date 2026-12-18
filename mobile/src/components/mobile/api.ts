@@ -27,6 +27,15 @@ function isIpAddress(hostname: string) {
   return host.includes(':') && /^[\da-f:]+$/i.test(host);
 }
 
+function isPrivateLanHost(hostname: string) {
+  const host = hostname.replace(/^\[|\]$/g, '');
+  const octets = host.split('.').map(Number);
+  if (octets.length !== 4 || octets.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return false;
+  return octets[0] === 10 ||
+    (octets[0] === 192 && octets[1] === 168) ||
+    (octets[0] === 172 && octets[1] >= 16 && octets[1] <= 31);
+}
+
 function getPackagerHost() {
   const hostUri = Constants.expoConfig?.hostUri;
   if (!hostUri) return null;
@@ -44,14 +53,15 @@ function resolveApiBase() {
 
   try {
     const url = new URL(configuredUrl);
-    if (isLoopbackHost(url.hostname)) {
-      if (Platform.OS === 'web') {
-        url.hostname = typeof window === 'undefined' ? 'localhost' : window.location.hostname;
-      } else {
-        const packagerHost = getPackagerHost();
-        if (packagerHost) url.hostname = packagerHost;
-        else if (Platform.OS === 'android') url.hostname = '10.0.2.2';
+    if (Platform.OS === 'web') {
+      const currentHost = typeof window === 'undefined' ? 'localhost' : window.location.hostname;
+      if (isLoopbackHost(url.hostname) || (isPrivateLanHost(url.hostname) && isPrivateLanHost(currentHost))) {
+        url.hostname = currentHost;
       }
+    } else if (isLoopbackHost(url.hostname) || isPrivateLanHost(url.hostname)) {
+      const packagerHost = getPackagerHost();
+      if (packagerHost) url.hostname = packagerHost;
+      else if (isLoopbackHost(url.hostname) && Platform.OS === 'android') url.hostname = '10.0.2.2';
     }
     return url.toString().replace(/\/$/, '');
   } catch {

@@ -28,9 +28,9 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#208AEF",
-          "image": "./assets/images/splash-icon.png",
-          "imageWidth": 76
+          "backgroundColor": "#0b0815",
+          "image": "./assets/images/tixora-logo.png",
+          "imageWidth": 220
         }
       ],
       "expo-secure-store",

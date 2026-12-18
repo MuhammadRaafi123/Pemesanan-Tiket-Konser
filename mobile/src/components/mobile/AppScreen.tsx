@@ -246,7 +246,7 @@ function HomeDashboard({ events, artists, loading, error, onRetry }: { events: C
       <View style={[homeS.responsiveInner, maxContentWidth ? { maxWidth: maxContentWidth } : null]}>
         <View style={homeS.topbar}>
           <View style={{ flex: 1 }}><Text style={homeS.brand}>TIXORA</Text><Text style={homeS.topbarCaption}>Temukan konser pilihanmu</Text></View>
-          <Pressable accessibilityRole="button" accessibilityLabel={authenticated ? 'Akun' : 'Masuk'} onPress={() => router.push(authenticated ? '/account' as never : '/login' as never)} style={[homeS.topbarAction, authenticated && homeS.topbarProfileAction]}>
+          <Pressable accessibilityRole="button" accessibilityLabel={authenticated ? 'Profil' : 'Masuk'} onPress={() => router.push(authenticated ? '/profile' as never : '/login' as never)} style={[homeS.topbarAction, authenticated && homeS.topbarProfileAction]}>
             {authenticated ? <Svg width={20} height={20} viewBox="0 0 24 24" fill="none"><Path d="M20 21a8 8 0 0 0-16 0 M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8" stroke="#5b21b6" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" /></Svg> : <Text style={homeS.topbarActionText}>Masuk</Text>}
           </Pressable>
         </View>
@@ -341,7 +341,7 @@ function HomeDashboard({ events, artists, loading, error, onRetry }: { events: C
         </View>
         <View style={homeS.accountCard}>
           <View><Text style={homeS.accountTitle}>Kelola pengalaman konsermu</Text><Text style={homeS.accountText}>Pesanan dan tiket tersimpan di akunmu.</Text></View>
-          <Pressable accessibilityRole="button" style={homeS.accountLink} onPress={() => router.push('/account' as never)}><Text style={homeS.accountLinkText}>Akun dan sesi</Text><Text style={homeS.accountLinkArrow}>›</Text></Pressable>
+          <Pressable accessibilityRole="button" style={homeS.accountLink} onPress={() => router.push('/profile' as never)}><Text style={homeS.accountLinkText}>Profil customer</Text><Text style={homeS.accountLinkArrow}>›</Text></Pressable>
         </View>
       </View>
     </ScrollView>

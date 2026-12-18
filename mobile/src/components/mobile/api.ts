@@ -15,7 +15,51 @@ function getLocalApiUrl() {
   return Platform.OS === 'android' ? 'http://10.0.2.2:5000/api' : 'http://localhost:5000/api';
 }
 
-export const API_BASE = (process.env.EXPO_PUBLIC_API_URL || process.env.NEXT_PUBLIC_API_URL || getLocalApiUrl()).replace(/\/$/, '');
+function isLoopbackHost(hostname: string) {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  return host === 'localhost' || host === '::1' || host === '0.0.0.0' || host.startsWith('127.');
+}
+
+function isIpAddress(hostname: string) {
+  const host = hostname.replace(/^\[|\]$/g, '');
+  const octets = host.split('.');
+  if (octets.length === 4 && octets.every((part) => /^\d{1,3}$/.test(part) && Number(part) <= 255)) return true;
+  return host.includes(':') && /^[\da-f:]+$/i.test(host);
+}
+
+function getPackagerHost() {
+  const hostUri = Constants.expoConfig?.hostUri;
+  if (!hostUri) return null;
+  try {
+    const hostname = new URL(hostUri.includes('://') ? hostUri : `http://${hostUri}`).hostname;
+    return isIpAddress(hostname) && !isLoopbackHost(hostname) ? hostname.replace(/^\[|\]$/g, '') : null;
+  } catch {
+    return null;
+  }
+}
+
+function resolveApiBase() {
+  const configuredUrl = process.env.EXPO_PUBLIC_API_URL || process.env.NEXT_PUBLIC_API_URL;
+  if (!configuredUrl) return getLocalApiUrl().replace(/\/$/, '');
+
+  try {
+    const url = new URL(configuredUrl);
+    if (isLoopbackHost(url.hostname)) {
+      if (Platform.OS === 'web') {
+        url.hostname = typeof window === 'undefined' ? 'localhost' : window.location.hostname;
+      } else {
+        const packagerHost = getPackagerHost();
+        if (packagerHost) url.hostname = packagerHost;
+        else if (Platform.OS === 'android') url.hostname = '10.0.2.2';
+      }
+    }
+    return url.toString().replace(/\/$/, '');
+  } catch {
+    return configuredUrl.replace(/\/$/, '');
+  }
+}
+
+export const API_BASE = resolveApiBase();
 
 const AUTH_TOKEN_KEY = 'tixora_auth_token';
 const AUTH_USER_KEY = 'tixora_auth_user';
@@ -184,6 +228,7 @@ export type AuthUser = {
   email: string;
   phone?: string | null;
   role: string;
+  favorite_genre?: string | null;
 };
 
 export type LoginResult = { user: AuthUser; token: string };

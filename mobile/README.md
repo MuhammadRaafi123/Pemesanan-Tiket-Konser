@@ -19,8 +19,12 @@ This is an [Expo](https://expo.dev) project created with [`create-expo-app`](htt
 ## Authentication and password reset
 
 The mobile app uses the backend API for login, registration, and password reset.
-Configure `EXPO_PUBLIC_API_URL` when the backend cannot be reached at the
-automatically detected local address (for example, `http://192.168.1.10:5000/api`).
+On a phone, keep the phone and backend computer on the same Wi-Fi and start Expo
+in LAN mode. If `EXPO_PUBLIC_API_URL` is set to `localhost`, the app replaces it
+with the Expo host's LAN address during development. For Expo tunnel mode or an
+installed build, set `EXPO_PUBLIC_API_URL` to the backend computer's reachable
+LAN or public address (for example, `http://192.168.1.10:5000/api`); `localhost`
+on a phone points back to the phone itself.
 SMTP credentials stay in the backend `.env`; password reset emails include links
 for both the website and the app. Keep `MOBILE_APP_SCHEME` in the backend
 `.env` aligned with the `scheme` in `app.json`.

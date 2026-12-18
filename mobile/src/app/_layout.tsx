@@ -12,7 +12,8 @@ export default function RootLayout() {
   const authRestored = useSyncExternalStore(subscribeAuth, isAuthRestored, () => false);
   const authenticated = useSyncExternalStore(subscribeAuth, isAuthenticated, () => false);
   const user = useSyncExternalStore(subscribeAuth, getAuthUser, () => null);
-  const inAdminWorkspace = pathname === '/admin' || pathname.startsWith('/admin/');
+  const inAdminWorkspace =
+    pathname === '/admin' || pathname.startsWith('/admin/') || pathname === '/forgot-password';
   const adminOutsideWorkspace = authRestored && authenticated && ADMIN_ROLES.has(user?.role || '') && !inAdminWorkspace;
 
   useEffect(() => {

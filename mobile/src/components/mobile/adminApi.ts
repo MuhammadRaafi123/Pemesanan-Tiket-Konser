@@ -61,14 +61,25 @@ export type AdminEvent = ConcertEvent & {
   id: number | string;
   title: string;
   description: string;
+  genre?: string | null;
   location: string;
+  address?: string | null;
+  location_detail?: { address?: string | null } | null;
   event_date: string;
   status: 'open' | 'closed';
   poster?: string | null;
-  artists?: { id: number | string; name: string; photo?: string | null } | null;
+  artists?: { id: number | string; name: string; photo?: string | null; genre?: string | null } | null;
   performances?: AdminPerformance[];
   setlist?: AdminSetlistItem[];
   ticket_categories?: AdminTicket[];
+};
+
+export type VenueSuggestion = {
+  id: number | string;
+  name: string;
+  city?: string | null;
+  province?: string | null;
+  address?: string | null;
 };
 
 export type AdminUser = {
@@ -126,6 +137,14 @@ export const fetchAdminTickets = () => apiGet<AdminTicket[]>('/tickets');
 export const fetchAdminOrders = () => apiGet<AdminOrder[]>('/orders');
 export const fetchAdminUsers = () => apiGet<AdminUser[]>('/users');
 export const fetchCatalogRequests = () => apiGet<CatalogRequest[]>('/catalog-requests');
+export async function fetchEventLocations(): Promise<VenueSuggestion[]> {
+  try {
+    const data = await apiGet<{ items?: VenueSuggestion[] }>('/dummy/locations?limit=100&sort=name');
+    return Array.isArray(data?.items) ? data.items : [];
+  } catch {
+    return [];
+  }
+}
 export const reviewCatalogRequest = (id: number, decision: 'approved' | 'rejected', note?: string) =>
   apiPatch(`/catalog-requests/${id}/review`, { decision, ...(note ? { note } : {}) });
 export const verifyAdminPayment = (id: number | string, status: 'approved' | 'rejected', rejectionReason?: string) =>
